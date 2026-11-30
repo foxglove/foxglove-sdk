@@ -3,7 +3,7 @@ import { DataSource, Layout, SelectLayoutParams } from "@foxglove/embed";
 import { FoxgloveViewer, FoxgloveViewerInterface } from "@foxglove/embed-react";
 import { Button, GlobalStyles, IconButton, Tooltip, Typography } from "@mui/material";
 import { Allotment } from "allotment";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import toast, { Toaster } from "react-hot-toast";
 import { tss } from "tss-react/mui";
 
@@ -99,6 +99,7 @@ export function Playground(): React.JSX.Element {
           force: false,
         },
   );
+  const viewerLayout = useMemo(() => withoutUserScripts(selectedLayout), [selectedLayout]);
   const [ready, setReady] = useState(false);
   const [mcapFilenames, setMcapFilenames] = useState<string[]>([]);
   const [dataSource, setDataSource] = useState<DataSource | undefined>();
@@ -303,12 +304,37 @@ export function Playground(): React.JSX.Element {
           ref={viewerRef}
           style={{ width: "100%", height: "100%", overflow: "hidden" }}
           data={dataSource}
-          layout={selectedLayout}
+          layout={viewerLayout}
           onError={onViewerError}
         />
       </Allotment.Pane>
     </Allotment>
   );
+}
+
+/**
+ * Returns `params` with any user scripts removed from its layout. Playground layouts come from
+ * shared URLs, uploaded files and the code being run, so the playground does not load user scripts
+ * from any of them.
+ */
+function withoutUserScripts(params: SelectLayoutParams): SelectLayoutParams {
+  if ("layout" in params && params.layout != undefined) {
+    const { userScripts: _userScripts, ...layout } = params.layout;
+    return { ...params, layout };
+  }
+  if ("opaqueLayout" in params && isObject(params.opaqueLayout)) {
+    const {
+      userNodes: _userNodes,
+      userScripts: _userScripts,
+      ...opaqueLayout
+    } = params.opaqueLayout;
+    return { ...params, opaqueLayout };
+  }
+  return params;
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value != undefined && !Array.isArray(value);
 }
 
 const DEFAULT_CODE = `\
