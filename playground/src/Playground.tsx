@@ -373,7 +373,9 @@ with foxglove.open_mcap("playground.mcap") as writer:
     )
 `;
 
-const LAYOUT_STORAGE_KEY = "playground-layout";
+// The viewer keeps the layout stored under this key across visits. Layouts stored under earlier
+// keys may hold user scripts, so the key is versioned to leave them unused.
+const LAYOUT_STORAGE_KEY = "playground-layout-v2";
 const DEFAULT_LAYOUT_DATA = {
   configById: {
     "3D!1ehnpb2": {
