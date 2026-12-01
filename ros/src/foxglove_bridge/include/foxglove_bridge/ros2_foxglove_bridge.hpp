@@ -117,13 +117,19 @@ private:
   };
   std::unordered_map<ChannelId, ChannelSubscription> _subscriptions;
 
+  using ClientChannelSet = std::unordered_set<ChannelAndClientId, PairHash>;
+
   std::unordered_map<ChannelAndClientId, ClientAdvertisement, PairHash> _clientAdvertisedTopics;
+  // Client channels rejected by client_topic_whitelist; their messages are dropped silently.
+  // Unadvertising one removes the error status its client was sent.
+  ClientChannelSet _rejectedClientChannels;
   foxglove::WebSocketServerCapabilities _capabilities;
 
 #ifdef FOXGLOVE_REMOTE_ACCESS
   std::unique_ptr<foxglove::RemoteAccessGateway> _gateway;
   std::unordered_map<ChannelAndClientId, ClientAdvertisement, PairHash>
     _gatewayClientAdvertisedTopics;
+  ClientChannelSet _gatewayRejectedClientChannels;
 #endif
   ServicesByType _advertisedServices;
   std::unordered_map<std::string, GenericClient::SharedPtr> _serviceClients;
@@ -132,6 +138,7 @@ private:
   foxglove_bridge::MessageDefinitionCache _messageDefinitionCache;
   std::vector<std::regex> _topicWhitelistPatterns;
   std::vector<std::regex> _serviceWhitelistPatterns;
+  std::vector<std::regex> _clientTopicWhitelistPatterns;
   std::vector<std::regex> _assetUriAllowlistPatterns;
   std::vector<std::regex> _bestEffortQosTopicWhiteListPatterns;
 #ifdef FOXGLOVE_REMOTE_ACCESS
@@ -242,8 +249,22 @@ private:
   void removeOrDecrementSubscription(ChannelId channelId, ClientId clientId, bool isGateway);
   void removeOrDecrementSubscriptionLocked(ChannelId channelId, ClientId clientId, bool isGateway);
 
+  enum class ClientTransport {
+    WebSocket,
+#ifdef FOXGLOVE_REMOTE_ACCESS
+    Gateway,
+#endif
+  };
+
   // Shared helpers for client publish (used by both WebSocket and gateway paths).
   // Must be called with _clientAdvertisementsMutex held. May throw.
+
+  // Returns whether client_topic_whitelist allows a client to publish on the resolved
+  // `topicName`. Otherwise rejects the client channel: logs a warning, sends the client an error
+  // status (removed again on unadvertise), and records the channel so that the message handlers
+  // drop its messages silently.
+  bool admitClientChannel(ClientTransport transport, ClientId clientId, ChannelId channelId,
+                          const std::string& topicName);
   ClientAdvertisement createClientPublisher(const std::string& topicName,
                                             const std::string& topicType,
                                             const std::string& encoding,
