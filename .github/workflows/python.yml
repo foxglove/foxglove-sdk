@@ -380,6 +380,52 @@ jobs:
           cd wheel-test
           python -m pytest -v tests
 
+  emscripten:
+    runs-on: ubuntu-latest
+    needs: [changes, sdist]
+    if: needs.changes.outputs.wheels == 'true'
+    steps:
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Download sdist
+        uses: actions/download-artifact@v8
+        with:
+          name: wheels-sdist
+      - name: Unpack sdist
+        run: tar xzf foxglove_sdk-*.tar.gz --strip-components 1
+
+      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          target: wasm32-unknown-emscripten
+
+      - name: Set up Emscripten
+        run: |
+          git clone https://github.com/emscripten-core/emsdk.git
+          # Emscripten must match the pyemscripten_2026_0 ABI (Pyodide 314.x).
+          # https://pyodide.org/en/stable/development/abi/314.html
+          ./emsdk/emsdk install 5.0.3
+          ./emsdk/emsdk activate 5.0.3
+          echo "$(pwd)/emsdk" >> $GITHUB_PATH
+          echo "$(pwd)/emsdk/upstream/emscripten" >> $GITHUB_PATH
+
+      - name: Build wheel
+        # Maturin's PEP 517 backend doesn't support cross-compilation, so invoke
+        # maturin directly against the sdist, as in the other wheel jobs.
+        run: uv run maturin build --release --out dist --target wasm32-unknown-emscripten -i python3.12
+        env:
+          CFLAGS: "-fPIC"
+          MATURIN_NO_MISSING_BUILD_BACKEND_WARNING: 1
+          MATURIN_PYEMSCRIPTEN_PLATFORM_VERSION: "2026_0"
+
+      - name: Upload wheel
+        uses: actions/upload-artifact@v7
+        with:
+          name: wheels-emscripten
+          path: dist/*.whl
+          if-no-files-found: error
+
   sdist:
     runs-on: ubuntu-latest
     steps:
@@ -426,7 +472,7 @@ jobs:
   release:
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/sdk/v')
-    needs: [linux, musllinux, windows, macos, sdist]
+    needs: [linux, musllinux, windows, macos, emscripten, sdist]
     permissions:
       id-token: write
       contents: write
@@ -482,6 +528,7 @@ jobs:
         musllinux,
         windows,
         macos,
+        emscripten,
         test-sdk-examples,
       ]
     if: always()
