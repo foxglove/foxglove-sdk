@@ -364,6 +364,11 @@
 //! - `full`: the full set of supported features, with opinionated picks for mutually exclusive
 //!   choices.
 //! - `lz4`: enables support for the LZ4 compression algorithm for mcap files. Enabled by default.
+//! - `nalgebra`: enables [nalgebra] conversions for geometric [message types](crate::messages)
+//!   such as [`Point3`][crate::messages::Point3], [`Quaternion`][crate::messages::Quaternion],
+//!   and [`Pose`][crate::messages::Pose], plus matrix accessors for
+//!   [`CameraCalibration`][crate::messages::CameraCalibration] and
+//!   [`Odometry`][crate::messages::Odometry].
 //! - `remote-access`: enables the remote access gateway for live visualization and teleop via
 //!   WebRTC. Requires a crypto backend; `aws-lc-rs` is enabled by default. Also enables
 //!   [Draco](https://google.github.io/draco/) point-cloud compression: the
@@ -429,6 +434,7 @@
 //! configure your application to use tokio.
 //!
 //! [chrono]: https://docs.rs/chrono/latest/chrono/
+//! [nalgebra]: https://docs.rs/nalgebra/latest/nalgebra/
 //! [tokio]: https://docs.rs/tokio/latest/tokio/
 
 #![warn(missing_docs)]
@@ -449,6 +455,8 @@ pub mod log_macro;
 mod log_sink_set;
 mod mcap_writer;
 pub mod messages;
+#[cfg(feature = "nalgebra")]
+mod messages_nalgebra;
 mod messages_wkt;
 mod metadata;
 #[doc(hidden)]

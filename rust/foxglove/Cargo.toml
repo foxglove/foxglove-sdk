@@ -11,6 +11,7 @@ license.workspace = true
 default = ["aws-lc-rs", "derive", "lz4", "websocket", "zstd"]
 chrono = ["dep:chrono"]
 derive = ["dep:foxglove_derive"]
+nalgebra = ["dep:nalgebra"]
 sysinfo = ["dep:sysinfo", "dep:tokio", "tokio/rt-multi-thread", "tokio/time"]
 _remote-common = [
   "dep:base64",
@@ -98,6 +99,7 @@ full = [
   "img2yuv",
   "live_visualization",
   "lz4",
+  "nalgebra",
   "remote-access",
   "schemars",
   "schemars-chrono",
@@ -133,6 +135,7 @@ rustls = { version = "0.23", optional = true, default-features = false, features
 ] }
 libwebrtc = { workspace = true, optional = true }
 mcap.workspace = true
+nalgebra = { version = "0.34", optional = true, default-features = false, features = ["std"] }
 parking_lot = "0.12.4"
 prost-types.workspace = true
 prost.workspace = true
