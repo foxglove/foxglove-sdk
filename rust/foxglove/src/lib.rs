@@ -364,6 +364,16 @@
 //! - `full`: the full set of supported features, with opinionated picks for mutually exclusive
 //!   choices.
 //! - `lz4`: enables support for the LZ4 compression algorithm for mcap files. Enabled by default.
+//! - `nalgebra-0_34`: enables conversions between [nalgebra] 0.34 types and the geometric
+//!   [message types](crate::messages) [`Point2`][crate::messages::Point2],
+//!   [`Point3`][crate::messages::Point3], [`Vector2`][crate::messages::Vector2],
+//!   [`Vector3`][crate::messages::Vector3], [`Quaternion`][crate::messages::Quaternion], and
+//!   [`Pose`][crate::messages::Pose]. Conversions into nalgebra types copy fields exactly and
+//!   only produce `f64` types; use `.cast::<f32>()` for `f32`. A message quaternion converts into
+//!   a `nalgebra::Quaternion` without normalization; use `UnitQuaternion::from_quaternion` or
+//!   `UnitQuaternion::try_new` to build a rotation from it. Conversions from nalgebra types
+//!   accept both `f32` and `f64`, and also cover `UnitQuaternion`, `Rotation3`, `Translation3`,
+//!   and `Isometry3`.
 //! - `remote-access`: enables the remote access gateway for live visualization and teleop via
 //!   WebRTC. Requires a crypto backend; `aws-lc-rs` is enabled by default. Also enables
 //!   [Draco](https://google.github.io/draco/) point-cloud compression: the
@@ -429,6 +439,7 @@
 //! configure your application to use tokio.
 //!
 //! [chrono]: https://docs.rs/chrono/latest/chrono/
+//! [nalgebra]: https://docs.rs/nalgebra/0.34/nalgebra/
 //! [tokio]: https://docs.rs/tokio/latest/tokio/
 
 #![warn(missing_docs)]
@@ -449,6 +460,8 @@ pub mod log_macro;
 mod log_sink_set;
 mod mcap_writer;
 pub mod messages;
+#[cfg(feature = "nalgebra-0_34")]
+mod messages_nalgebra;
 mod messages_wkt;
 mod metadata;
 #[doc(hidden)]
