@@ -2,6 +2,14 @@
 Changelog for package foxglove_bridge
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+3.7.0 (2026-12-01)
+------------------
+* Enforce ``client_topic_whitelist``; clients that subscribe to a topic outside it receive an error status
+* Send each schema once per connection to WebSocket and remote access clients that support it
+* Support ``FLOAT16`` point cloud fields in remote access point cloud compression
+* Allow building against a source-built SDK on platforms without a released SDK archive
+* Update Foxglove SDK version to 0.32.0
+
 3.6.3 (2026-10-21)
 ------------------
 * Remote access no longer trusts compromised eMudhra certificate intermediates
