@@ -43,7 +43,8 @@ use crate::websocket::handshake::{SUBPROTOCOL_V1, SUBPROTOCOL_V1_1, Subprotocol}
 use crate::websocket::server::{ServerOptions, create_server as do_create_server};
 use crate::websocket::service::{CallId, Service, ServiceSchema};
 use crate::websocket::{
-    BlockingAssetHandlerFn, Capability, ClientChannelId, ConnectionGraph, Parameter, Server,
+    BlockingAssetHandlerFn, Capability, ClientChannelId, ClientId, ConnectionGraph, Parameter,
+    Server,
 };
 use crate::websocket::{
     PlaybackCommand, PlaybackControlRequest, PlaybackState, PlaybackStatus, ServerListener,
@@ -1171,6 +1172,72 @@ async fn test_remove_status() {
         let msg = expect_recv!(client, ServerMessage::RemoveStatus);
         assert_eq!(msg.status_ids, ids);
     }
+}
+
+#[traced_test]
+#[tokio::test]
+async fn test_send_status_to_single_client() {
+    let recording_listener = Arc::new(RecordingServerListener::new());
+    let ctx = Context::new();
+    let server = create_server(
+        &ctx,
+        ServerOptions {
+            capabilities: Some(IndexSet::from([Capability::ClientPublish])),
+            supported_encodings: Some(IndexSet::from(["json".to_string()])),
+            listener: Some(recording_listener.clone()),
+            ..Default::default()
+        },
+    );
+    let addr = server
+        .start("127.0.0.1", 0)
+        .await
+        .expect("Failed to start server");
+
+    let mut client1 = WebSocketClient::connect(format!("{addr}"))
+        .await
+        .expect("Failed to connect");
+    let mut client2 = WebSocketClient::connect(format!("{addr}"))
+        .await
+        .expect("Failed to connect");
+    expect_recv!(client1, ServerMessage::ServerInfo);
+    expect_recv!(client2, ServerMessage::ServerInfo);
+
+    // Advertise a channel from client1 to learn its client ID.
+    let advertise =
+        client::Advertise::new([client::advertise::Channel::builder(1, "/test", "json")
+            .build()
+            .unwrap()]);
+    client1
+        .send(&advertise)
+        .await
+        .expect("Failed to send advertisement");
+    assert_eventually(|| recording_listener.client_advertise_len() == 1).await;
+    let client1_id = recording_listener.take_client_advertise()[0].0;
+
+    let status = Status::warning("Only for client 1").with_id("c1");
+    server.send_status(client1_id, status.clone());
+    let msg = expect_recv!(client1, ServerMessage::Status);
+    assert_eq!(msg, status);
+
+    // client2 didn't receive the status, so the next broadcast is the first status it sees.
+    let fence = Status::error("fence 1");
+    server.publish_status(fence.clone());
+    let msg = expect_recv!(client2, ServerMessage::Status);
+    assert_eq!(msg, fence);
+    let msg = expect_recv!(client1, ServerMessage::Status);
+    assert_eq!(msg, fence);
+
+    // Disconnected and unknown clients are ignored.
+    client1.close().await.expect("Failed to close");
+    assert_eventually(|| server.client_count() == 1).await;
+    server.send_status(client1_id, Status::error("client 1 is gone"));
+    server.send_status(ClientId::from(u32::MAX), Status::error("nobody"));
+    let fence = Status::error("fence 2");
+    server.publish_status(fence.clone());
+    let msg = expect_recv!(client2, ServerMessage::Status);
+    assert_eq!(msg, fence);
+
+    let _ = server.stop();
 }
 
 #[traced_test]

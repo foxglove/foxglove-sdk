@@ -32,7 +32,7 @@ pub use crate::protocol::common::parameter::{
 };
 pub use crate::protocol::common::server::status::{Level as StatusLevel, Status};
 
-/// Identifies a client connection. Unique for the duration of the server's lifetime.
+/// Identifies a client connection. Unique within the process; IDs are never reused.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct ClientId(pub(crate) u32);
 
@@ -48,6 +48,14 @@ impl ClientId {
 impl From<ClientId> for u32 {
     fn from(client: ClientId) -> Self {
         client.0
+    }
+}
+
+// Public for the C and Python bindings; not intended for end users.
+#[doc(hidden)]
+impl From<u32> for ClientId {
+    fn from(id: u32) -> Self {
+        Self(id)
     }
 }
 
