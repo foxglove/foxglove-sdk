@@ -157,7 +157,7 @@ void declareParameters(rclcpp::Node* node) {
     "List of regular expressions (ECMAScript) of whitelisted client-published topic names.";
   clientTopicWhiteListDescription.read_only = true;
   node->declare_parameter(PARAM_CLIENT_TOPIC_WHITELIST, std::vector<std::string>({".*"}),
-                          paramWhiteListDescription);
+                          clientTopicWhiteListDescription);
 
   auto includeHiddenDescription = rcl_interfaces::msg::ParameterDescriptor{};
   includeHiddenDescription.name = PARAM_INCLUDE_HIDDEN;
@@ -185,7 +185,7 @@ void declareParameters(rclcpp::Node* node) {
     std::vector<std::string>(
       {"^package://(?:[-\\w%]+/"
        ")*[-\\w%.]+\\.(?:dae|fbx|glb|gltf|jpeg|jpg|mtl|obj|png|stl|tif|tiff|urdf|webp|xacro)$"}),
-    paramWhiteListDescription);
+    assetUriAllowlistDescription);
 
   auto ignUnresponsiveParamNodes = rcl_interfaces::msg::ParameterDescriptor{};
   ignUnresponsiveParamNodes.name = PARAM_IGN_UNRESPONSIVE_PARAM_NODES;
