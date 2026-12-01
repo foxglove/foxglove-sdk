@@ -440,7 +440,7 @@ public:
   ///
   /// The client is identified by the `client_id` passed to WebSocketServerCallbacks. If the
   /// client is unknown or has disconnected, the status is silently dropped and this method returns
-  /// FoxgloveError::Ok. This is not an error, because a client can disconnect at any time.
+  /// FoxgloveError::Ok.
   ///
   /// This method may be called from within WebSocketServerCallbacks, such as
   /// `onClientAdvertise`.

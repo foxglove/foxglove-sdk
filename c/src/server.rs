@@ -829,7 +829,7 @@ pub unsafe extern "C" fn foxglove_server_publish_status(
 ///
 /// The client is identified by the `client_id` passed to server callbacks. If the client is
 /// unknown or has disconnected, the status is silently dropped and this function returns
-/// `FOXGLOVE_ERROR_OK`. This is not an error, because a client can disconnect at any time.
+/// `FOXGLOVE_ERROR_OK`.
 ///
 /// This function may be called from within server callbacks, such as `on_client_advertise`.
 ///

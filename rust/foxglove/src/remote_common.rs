@@ -51,10 +51,7 @@ impl From<ClientId> for u32 {
     }
 }
 
-/// Converts a raw client ID, such as one received in a C or C++ callback, back into a
-/// [`ClientId`]. An ID that doesn't belong to a connected client refers to no client.
-///
-/// This is public for the language bindings, but not intended for end-users.
+// Public for the C and Python bindings; not intended for end users.
 #[doc(hidden)]
 impl From<u32> for ClientId {
     fn from(id: u32) -> Self {

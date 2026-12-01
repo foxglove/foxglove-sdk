@@ -95,8 +95,7 @@ impl GatewayHandle {
     ///
     /// The participant is identified by its client ID, as returned by
     /// [`Client::id`](super::Client::id). If the client is unknown or has disconnected, or there is
-    /// no active session, the status is silently dropped. This is not an error, because a client
-    /// can disconnect at any time.
+    /// no active session, the status is silently dropped.
     ///
     /// This method may be called from within [`Listener`] callbacks.
     pub fn send_status(&self, client_id: ClientId, status: super::Status) {

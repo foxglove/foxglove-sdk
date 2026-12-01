@@ -377,8 +377,7 @@ impl WebSocketServerHandle {
     ///
     /// The client is identified by its ID, as returned by
     /// [`Client::id`](crate::websocket::Client::id). If the client is unknown or has disconnected,
-    /// the status is silently dropped. This is not an error, because a client can disconnect at
-    /// any time.
+    /// the status is silently dropped.
     ///
     /// This method may be called from within
     /// [`ServerListener`](crate::websocket::ServerListener) callbacks.

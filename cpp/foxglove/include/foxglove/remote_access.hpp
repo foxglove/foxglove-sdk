@@ -373,8 +373,7 @@ public:
   ///
   /// The participant is identified by the `client_id` passed to RemoteAccessGatewayCallbacks. If
   /// the client is unknown or has disconnected, or there is no active session, the status is
-  /// silently dropped and this method returns FoxgloveError::Ok. This is not an error, because a
-  /// client can disconnect at any time.
+  /// silently dropped and this method returns FoxgloveError::Ok.
   ///
   /// This method may be called from within RemoteAccessGatewayCallbacks, such as
   /// `onClientAdvertise`.
