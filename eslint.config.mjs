@@ -24,13 +24,12 @@ export default defineConfig(
       },
     },
   },
-  ...foxglove.configs.react,
   ...foxglove.configs.typescript.map((config) => ({
     ...config,
-    files: ["**/*.@(ts|tsx)"],
+    files: ["**/*.ts"],
   })),
   {
-    files: ["**/*.@(ts|tsx)"],
+    files: ["**/*.ts"],
     languageOptions: {
       parserOptions: {
         project: true,

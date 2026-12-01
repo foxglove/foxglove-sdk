@@ -11,8 +11,7 @@
 .uv_cache/
 .venv/
 .wrangler/
-.yarn/*
-!.yarn/patches
+.yarn/
 *.py[cod]
 *.so
 *.tsbuildinfo

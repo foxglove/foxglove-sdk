@@ -9,10 +9,9 @@ from __future__ import annotations
 
 import atexit
 import logging
-import sys
 from collections.abc import Callable
 from pkgutil import extend_path
-from typing import TYPE_CHECKING, TypeAlias, Union
+from typing import TYPE_CHECKING
 
 # The API client contributes foxglove.client from a separate distribution.
 __path__ = extend_path(__path__, __name__)
@@ -20,17 +19,36 @@ __path__ = extend_path(__path__, __name__)
 from . import _foxglove_py as _foxglove
 
 # Re-export these imports
-from ._foxglove_py import (
+from ._foxglove_py import (  # noqa: F401
     ChannelDescriptor,
+    ConnectionGraph,
     Context,
+    MessageSchema,
+    Parameter,
+    ParameterType,
+    ParameterValue,
     Schema,
+    Service,
+    ServiceRequest,
+    ServiceSchema,
     SinkChannelFilter,
+    StatusLevel,
+    SystemInfoPublisher,
     open_mcap,
+)
+from ._foxglove_py import start_sysinfo_publisher as _start_sysinfo_publisher
+from ._remote_common import (  # noqa: F401
+    AnyInnerParameterValue,
+    AnyNativeParameterValue,
+    AnyParameterValue,
+    AssetHandler,
+    ServiceHandler,
 )
 from .channel import Channel, log
 
 # Deprecated. Use foxglove.mcap.MCAPWriter instead.
 from .mcap import MCAPWriter
+from .websocket import Capability, ServerListener, WebSocketServer
 
 if TYPE_CHECKING:
     from .notebook.notebook_buffer import NotebookBuffer
@@ -50,217 +68,159 @@ __all__ = [
     "init_notebook_buffer",
 ]
 
-# Re-export these imports (not available in WASM)
-try:
-    from ._foxglove_py import (  # noqa: F401
-        ConnectionGraph,
-        MessageSchema,
-        Parameter,
-        ParameterType,
-        ParameterValue,
-        Service,
-        ServiceRequest,
-        ServiceSchema,
-        StatusLevel,
+__all__.extend(
+    [
+        "AnyInnerParameterValue",
+        "AnyNativeParameterValue",
+        "AnyParameterValue",
+        "AssetHandler",
+        "ConnectionGraph",
+        "MessageSchema",
+        "Parameter",
+        "ParameterType",
+        "ParameterValue",
+        "Service",
+        "ServiceHandler",
+        "ServiceRequest",
+        "ServiceSchema",
+        "StatusLevel",
+    ]
+)
+
+
+def start_server(
+    *,
+    name: str | None = None,
+    host: str | None = "127.0.0.1",
+    port: int | None = 8765,
+    capabilities: list[Capability] | None = None,
+    server_listener: ServerListener | None = None,
+    supported_encodings: list[str] | None = None,
+    services: list[Service] | None = None,
+    asset_handler: AssetHandler | None = None,
+    context: Context | None = None,
+    session_id: str | None = None,
+    channel_filter: SinkChannelFilter | None = None,
+    playback_time_range: tuple[int, int] | None = None,
+    message_backlog_size: int | None = None,
+    tls_cert: bytes | None = None,
+    tls_key: bytes | None = None,
+) -> WebSocketServer:
+    """
+    Start a WebSocket server for live visualization.
+
+    :param name: The name of the server.
+    :param host: The host to bind to.
+    :param port: The port to bind to.
+    :param capabilities: A list of capabilities to advertise to clients.
+    :param server_listener: A Python object that implements the
+        :py:class:`websocket.ServerListener` protocol.
+    :param supported_encodings: A list of encodings to advertise to clients.
+    :param services: A list of services to advertise to clients.
+    :param asset_handler: A callback function that returns the asset for a given URI, or None if
+        it doesn't exist.
+    :param context: The context to use for logging. If None, the global context is used.
+    :param session_id: An ID which allows the client to understand if the connection is a
+        re-connection or a new server instance. If None, then an ID is generated based on the
+        current time.
+    :param channel_filter: A ``Callable`` that determines whether a channel should be logged to.
+        Return ``True`` to log the channel, or ``False`` to skip it. By default, all channels
+        will be logged.
+    :param playback_time_range: Time range of data being played back, in absolute nanoseconds.
+        Implies ``Capability.PlaybackControl`` if set.
+    :param message_backlog_size: The maximum number of outgoing messages to buffer per client.
+        The oldest data-plane message is dropped when the buffer fills. The control-plane queue
+        is the same size; if it fills, the slow client is disconnected. Defaults to 1024.
+    :param tls_cert: A PEM-encoded X.509 certificate for the server. Must be provided
+        together with ``tls_key``. When set, the server only accepts ``wss://`` connections.
+    :param tls_key: A PEM-encoded PKCS#8 private key matching ``tls_cert``.
+    """
+    return _foxglove.start_server(
+        name=name,
+        host=host,
+        port=port,
+        capabilities=capabilities,
+        server_listener=server_listener,
+        supported_encodings=supported_encodings,
+        services=services,
+        asset_handler=asset_handler,
+        context=context,
+        session_id=session_id,
+        channel_filter=channel_filter,
+        playback_time_range=playback_time_range,
+        message_backlog_size=message_backlog_size,
+        tls_cert=tls_cert,
+        tls_key=tls_key,
     )
 
-    ServiceHandler: TypeAlias = Callable[[ServiceRequest], bytes]
-    AnyParameterValue: TypeAlias = Union[
-        ParameterValue.Integer,
-        ParameterValue.Bool,
-        ParameterValue.Float64,
-        ParameterValue.String,
-        ParameterValue.Array,
-        ParameterValue.Dict,
-    ]
-    AnyInnerParameterValue: TypeAlias = Union[
-        AnyParameterValue,
-        bool,
-        int,
-        float,
-        str,
-        "list[AnyInnerParameterValue]",
-        "dict[str, AnyInnerParameterValue]",
-    ]
-    AnyNativeParameterValue: TypeAlias = Union[
-        AnyInnerParameterValue,
-        bytes,
-    ]
-    AssetHandler: TypeAlias = "Callable[[str], bytes | None]"
 
-    __all__.extend(
-        [
-            "AnyInnerParameterValue",
-            "AnyNativeParameterValue",
-            "AnyParameterValue",
-            "AssetHandler",
-            "ConnectionGraph",
-            "MessageSchema",
-            "Parameter",
-            "ParameterType",
-            "ParameterValue",
-            "Service",
-            "ServiceHandler",
-            "ServiceRequest",
-            "ServiceSchema",
-            "StatusLevel",
-        ]
+__all__ += [
+    "Capability",  # for backwards compatibility
+    "start_server",
+]
+
+
+# Keep this doc string in sync with rust/foxglove/src/system_info.rs
+def start_sysinfo_publisher(
+    *,
+    topic: str | None = None,
+    refresh_interval: float | None = None,
+    context: Context | None = None,
+) -> SystemInfoPublisher:
+    """
+    Start the system info publisher.
+
+    Periodically publishes a ``SystemInfo`` message to a channel containing process and
+    system statistics (memory, CPU, OS info).
+
+    .. rubric:: Published metrics
+
+    Each message is a JSON object with a JSON Schema attached to the channel.
+    The following fields are published:
+
+    - ``process_memory`` (number): Resident memory used by the SDK process, in bytes.
+    - ``process_virtual_memory`` (number): Virtual memory used by the SDK process, in bytes.
+    - ``process_cpu_percent`` (number): CPU usage for the SDK process, as a percent of total
+      system CPU capacity (0.0 to 100.0).
+    - ``process_cpu_cores`` (number): CPU usage for the SDK process, expressed in
+      core-equivalents (0.0 to ``num_cpus``). 1.0 means a single logical CPU is fully utilized.
+    - ``total_cpu_percent`` (number): Total CPU usage across all logical CPUs on the system,
+      as a percent (0.0 to 100.0).
+    - ``total_cpu_cores`` (number): Total CPU usage across the system, expressed in
+      core-equivalents (0.0 to ``num_cpus``). 1.0 means one logical CPU's worth of work is
+      being done.
+    - ``num_cpus`` (integer): Number of logical CPUs on the system.
+    - ``total_memory`` (number): Total physical memory on the system, in bytes.
+    - ``used_memory`` (number): Used physical memory on the system, in bytes.
+    - ``total_swap`` (number): Total swap space on the system, in bytes.
+    - ``used_swap`` (number): Used swap space on the system, in bytes.
+    - ``kernel_version`` (string): Kernel version string, or empty if unknown.
+    - ``os_version`` (string): OS version string, or empty if unknown.
+
+    CPU usage values are computed from the difference between consecutive samples, so they
+    reflect activity over the most recent refresh interval.
+
+    The caller is responsible for calling stop() on the returned handle when done;
+    dropping the handle does not stop the background task.
+
+    :param topic: The channel topic name. Defaults to ``/sysinfo``.
+    :param refresh_interval: How often to publish, in seconds. Defaults to ``0.5``.
+        Clamped to a minimum of 0.2s.
+    :param context: The context on which the publisher creates its channel. Defaults to
+        the global default context.
+    :returns: A handle that can be used to stop the publisher.
+    """
+    return _start_sysinfo_publisher(
+        topic=topic,
+        refresh_interval=refresh_interval,
+        context=context,
     )
-except ImportError:
-    if sys.platform != "emscripten":
-        raise
 
 
-try:
-    from .websocket import (
-        Capability,
-        ServerListener,
-        WebSocketServer,
-    )
-
-    def start_server(
-        *,
-        name: str | None = None,
-        host: str | None = "127.0.0.1",
-        port: int | None = 8765,
-        capabilities: list[Capability] | None = None,
-        server_listener: ServerListener | None = None,
-        supported_encodings: list[str] | None = None,
-        services: list[Service] | None = None,
-        asset_handler: AssetHandler | None = None,
-        context: Context | None = None,
-        session_id: str | None = None,
-        channel_filter: SinkChannelFilter | None = None,
-        playback_time_range: tuple[int, int] | None = None,
-        message_backlog_size: int | None = None,
-        tls_cert: bytes | None = None,
-        tls_key: bytes | None = None,
-    ) -> WebSocketServer:
-        """
-        Start a WebSocket server for live visualization.
-
-        :param name: The name of the server.
-        :param host: The host to bind to.
-        :param port: The port to bind to.
-        :param capabilities: A list of capabilities to advertise to clients.
-        :param server_listener: A Python object that implements the
-            :py:class:`websocket.ServerListener` protocol.
-        :param supported_encodings: A list of encodings to advertise to clients.
-        :param services: A list of services to advertise to clients.
-        :param asset_handler: A callback function that returns the asset for a given URI, or None if
-            it doesn't exist.
-        :param context: The context to use for logging. If None, the global context is used.
-        :param session_id: An ID which allows the client to understand if the connection is a
-            re-connection or a new server instance. If None, then an ID is generated based on the
-            current time.
-        :param channel_filter: A ``Callable`` that determines whether a channel should be logged to.
-            Return ``True`` to log the channel, or ``False`` to skip it. By default, all channels
-            will be logged.
-        :param playback_time_range: Time range of data being played back, in absolute nanoseconds.
-            Implies ``Capability.PlaybackControl`` if set.
-        :param message_backlog_size: The maximum number of outgoing messages to buffer per client.
-            The oldest data-plane message is dropped when the buffer fills. The control-plane queue
-            is the same size; if it fills, the slow client is disconnected. Defaults to 1024.
-        :param tls_cert: A PEM-encoded X.509 certificate for the server. Must be provided
-            together with ``tls_key``. When set, the server only accepts ``wss://`` connections.
-        :param tls_key: A PEM-encoded PKCS#8 private key matching ``tls_cert``.
-        """
-        return _foxglove.start_server(
-            name=name,
-            host=host,
-            port=port,
-            capabilities=capabilities,
-            server_listener=server_listener,
-            supported_encodings=supported_encodings,
-            services=services,
-            asset_handler=asset_handler,
-            context=context,
-            session_id=session_id,
-            channel_filter=channel_filter,
-            playback_time_range=playback_time_range,
-            message_backlog_size=message_backlog_size,
-            tls_cert=tls_cert,
-            tls_key=tls_key,
-        )
-
-    __all__ += [
-        "Capability",  # for backwards compatibility
-        "start_server",
-    ]
-
-except ImportError:
-    if sys.platform != "emscripten":
-        raise
-
-
-try:
-    from ._foxglove_py import SystemInfoPublisher
-    from ._foxglove_py import start_sysinfo_publisher as _start_sysinfo_publisher
-
-    # Keep this doc string in sync with rust/foxglove/src/system_info.rs
-    def start_sysinfo_publisher(
-        *,
-        topic: str | None = None,
-        refresh_interval: float | None = None,
-        context: Context | None = None,
-    ) -> SystemInfoPublisher:
-        """
-        Start the system info publisher.
-
-        Periodically publishes a ``SystemInfo`` message to a channel containing process and
-        system statistics (memory, CPU, OS info).
-
-        .. rubric:: Published metrics
-
-        Each message is a JSON object with a JSON Schema attached to the channel.
-        The following fields are published:
-
-        - ``process_memory`` (number): Resident memory used by the SDK process, in bytes.
-        - ``process_virtual_memory`` (number): Virtual memory used by the SDK process, in bytes.
-        - ``process_cpu_percent`` (number): CPU usage for the SDK process, as a percent of total
-          system CPU capacity (0.0 to 100.0).
-        - ``process_cpu_cores`` (number): CPU usage for the SDK process, expressed in
-          core-equivalents (0.0 to ``num_cpus``). 1.0 means a single logical CPU is fully utilized.
-        - ``total_cpu_percent`` (number): Total CPU usage across all logical CPUs on the system,
-          as a percent (0.0 to 100.0).
-        - ``total_cpu_cores`` (number): Total CPU usage across the system, expressed in
-          core-equivalents (0.0 to ``num_cpus``). 1.0 means one logical CPU's worth of work is
-          being done.
-        - ``num_cpus`` (integer): Number of logical CPUs on the system.
-        - ``total_memory`` (number): Total physical memory on the system, in bytes.
-        - ``used_memory`` (number): Used physical memory on the system, in bytes.
-        - ``total_swap`` (number): Total swap space on the system, in bytes.
-        - ``used_swap`` (number): Used swap space on the system, in bytes.
-        - ``kernel_version`` (string): Kernel version string, or empty if unknown.
-        - ``os_version`` (string): OS version string, or empty if unknown.
-
-        CPU usage values are computed from the difference between consecutive samples, so they
-        reflect activity over the most recent refresh interval.
-
-        The caller is responsible for calling stop() on the returned handle when done;
-        dropping the handle does not stop the background task.
-
-        :param topic: The channel topic name. Defaults to ``/sysinfo``.
-        :param refresh_interval: How often to publish, in seconds. Defaults to ``0.5``.
-            Clamped to a minimum of 0.2s.
-        :param context: The context on which the publisher creates its channel. Defaults to
-            the global default context.
-        :returns: A handle that can be used to stop the publisher.
-        """
-        return _start_sysinfo_publisher(
-            topic=topic,
-            refresh_interval=refresh_interval,
-            context=context,
-        )
-
-    __all__ += [
-        "SystemInfoPublisher",
-        "start_sysinfo_publisher",
-    ]
-
-except ImportError:
-    if sys.platform != "emscripten":
-        raise
+__all__ += [
+    "SystemInfoPublisher",
+    "start_sysinfo_publisher",
+]
 
 
 try:

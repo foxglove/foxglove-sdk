@@ -18,9 +18,7 @@ use std::path::PathBuf;
 #[cfg(feature = "remote-access")]
 use remote_access::start_gateway;
 use std::sync::{Arc, OnceLock};
-#[cfg(not(target_family = "wasm"))]
 use system_info::{PySystemInfoPublisher, start_sysinfo_publisher};
-#[cfg(not(target_family = "wasm"))]
 use websocket::start_server;
 
 mod errors;
@@ -29,13 +27,10 @@ mod logging;
 mod mcap;
 #[cfg(feature = "remote-access")]
 mod remote_access;
-#[cfg(not(target_family = "wasm"))]
 mod remote_common;
 mod schemas_wkt;
 mod sink_channel_filter;
-#[cfg(not(target_family = "wasm"))]
 mod system_info;
-#[cfg(not(target_family = "wasm"))]
 mod websocket;
 
 /// A Schema is a description of the data format of messages or service calls.
@@ -334,8 +329,7 @@ fn disable_logging() -> PyResult<()> {
 
 // Not public. Registered as an atexit handler.
 #[pyfunction]
-fn shutdown(#[allow(unused_variables)] py: Python<'_>) {
-    #[cfg(not(target_family = "wasm"))]
+fn shutdown(py: Python<'_>) {
     py.detach(foxglove::shutdown_runtime);
 }
 
@@ -348,11 +342,8 @@ fn _foxglove_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(disable_logging, m)?)?;
     m.add_function(wrap_pyfunction!(shutdown, m)?)?;
     m.add_function(wrap_pyfunction!(open_mcap, m)?)?;
-    #[cfg(not(target_family = "wasm"))]
     m.add_function(wrap_pyfunction!(start_server, m)?)?;
-    #[cfg(not(target_family = "wasm"))]
     m.add_function(wrap_pyfunction!(start_sysinfo_publisher, m)?)?;
-    #[cfg(not(target_family = "wasm"))]
     m.add_class::<PySystemInfoPublisher>()?;
     #[cfg(feature = "remote-access")]
     m.add_function(wrap_pyfunction!(start_gateway, m)?)?;
@@ -363,23 +354,19 @@ fn _foxglove_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PySinkChannelFilter>()?;
     m.add_class::<PyChannelDescriptor>()?;
     // Shared types used by both websocket and remote_access.
-    #[cfg(not(target_family = "wasm"))]
-    {
-        m.add_class::<remote_common::PyConnectionGraph>()?;
-        m.add_class::<remote_common::PyMessageSchema>()?;
-        m.add_class::<remote_common::PyParameter>()?;
-        m.add_class::<remote_common::PyParameterType>()?;
-        m.add_class::<remote_common::PyParameterValue>()?;
-        m.add_class::<remote_common::PyService>()?;
-        m.add_class::<remote_common::PyServiceRequest>()?;
-        m.add_class::<remote_common::PyServiceSchema>()?;
-        m.add_class::<remote_common::PyStatusLevel>()?;
-    }
+    m.add_class::<remote_common::PyConnectionGraph>()?;
+    m.add_class::<remote_common::PyMessageSchema>()?;
+    m.add_class::<remote_common::PyParameter>()?;
+    m.add_class::<remote_common::PyParameterType>()?;
+    m.add_class::<remote_common::PyParameterValue>()?;
+    m.add_class::<remote_common::PyService>()?;
+    m.add_class::<remote_common::PyServiceRequest>()?;
+    m.add_class::<remote_common::PyServiceSchema>()?;
+    m.add_class::<remote_common::PyStatusLevel>()?;
     // Register nested modules.
     messages::register_submodule(m)?;
     channels::register_submodule(m)?;
     mcap::register_submodule(m)?;
-    #[cfg(not(target_family = "wasm"))]
     websocket::register_submodule(m)?;
     #[cfg(feature = "remote-access")]
     remote_access::register_submodule(m)?;

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Protocol
 
-from foxglove import (
+from ._foxglove_py import (
     ChannelDescriptor,
     ConnectionGraph,
     MessageSchema,
@@ -14,7 +14,6 @@ from foxglove import (
     ServiceSchema,
     StatusLevel,
 )
-
 from ._foxglove_py.remote_access import (
     Capability,
     Client,
