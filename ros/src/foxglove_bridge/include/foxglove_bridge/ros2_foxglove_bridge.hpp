@@ -121,6 +121,7 @@ private:
 
   std::unordered_map<ChannelAndClientId, ClientAdvertisement, PairHash> _clientAdvertisedTopics;
   // Client channels rejected by client_topic_whitelist; their messages are dropped silently.
+  // Unadvertising one removes the error status its client was sent.
   ClientChannelSet _rejectedClientChannels;
   foxglove::WebSocketServerCapabilities _capabilities;
 
@@ -260,7 +261,8 @@ private:
 
   // Returns whether client_topic_whitelist allows a client to publish on the resolved
   // `topicName`. Otherwise rejects the client channel: logs a warning, sends the client an error
-  // status, and records the channel so that the message handlers drop its messages silently.
+  // status (removed again on unadvertise), and records the channel so that the message handlers
+  // drop its messages silently.
   bool admitClientChannel(ClientTransport transport, ClientId clientId, ChannelId channelId,
                           const std::string& topicName);
   ClientAdvertisement createClientPublisher(const std::string& topicName,

@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <future>
@@ -917,16 +918,29 @@ TEST(SmokeTest, clientTopicWhitelistRejectsUnlistedTopics) {
 
   std::mutex statusMutex;
   std::vector<std::string> errorStatuses;
+  std::vector<std::string> errorStatusIds;
+  std::vector<std::string> removedStatusIds;
   std::promise<void> statusPromise;
   auto statusFuture = statusPromise.get_future();
+  std::promise<void> removedPromise;
+  auto removedFuture = removedPromise.get_future();
   auto client = std::make_shared<foxglove::test::Client<websocketpp::config::asio_client>>();
   client->setTextMessageHandler([&](const std::string& payload) {
     const auto msg = nlohmann::json::parse(payload);
     if (msg.value("op", "") == "status" && msg.value("level", -1) == 2) {
       std::lock_guard<std::mutex> lock(statusMutex);
       errorStatuses.push_back(msg.value("message", ""));
+      errorStatusIds.push_back(msg.value("id", ""));
       if (errorStatuses.size() == 2) {
         statusPromise.set_value();
+      }
+    } else if (msg.value("op", "") == "removeStatus") {
+      std::lock_guard<std::mutex> lock(statusMutex);
+      for (const auto& id : msg.at("statusIds")) {
+        removedStatusIds.push_back(id.get<std::string>());
+      }
+      if (removedStatusIds.size() == 2) {
+        removedPromise.set_value();
       }
     }
   });
@@ -940,6 +954,8 @@ TEST(SmokeTest, clientTopicWhitelistRejectsUnlistedTopics) {
     ASSERT_EQ(2u, errorStatuses.size());
     EXPECT_EQ("Publishing to topic '" + rejectedTopic + "' is not permitted", errorStatuses[0]);
     EXPECT_EQ("Publishing to topic '" + noSlashTopic + "' is not permitted", errorStatuses[1]);
+    EXPECT_FALSE(errorStatusIds[0].empty());
+    EXPECT_NE(errorStatusIds[0], errorStatusIds[1]);
   }
 
   // Advertisements are handled in order, so once the allowed topic's publisher exists, the
@@ -962,6 +978,15 @@ TEST(SmokeTest, clientTopicWhitelistRejectsUnlistedTopics) {
   const auto ret = executor.spin_until_future_complete(msgFuture, DEFAULT_TIMEOUT);
   ASSERT_EQ(rclcpp::FutureReturnCode::SUCCESS, ret);
   EXPECT_EQ("hello world", msgFuture.get());
+
+  // Unadvertising the rejected channels removes their error statuses.
+  ASSERT_EQ(std::future_status::ready, removedFuture.wait_for(DEFAULT_TIMEOUT));
+  {
+    std::lock_guard<std::mutex> lock(statusMutex);
+    std::sort(errorStatusIds.begin(), errorStatusIds.end());
+    std::sort(removedStatusIds.begin(), removedStatusIds.end());
+    EXPECT_EQ(errorStatusIds, removedStatusIds);
+  }
 }
 
 #if __has_include(<service_msgs/msg/service_event_info.hpp>)

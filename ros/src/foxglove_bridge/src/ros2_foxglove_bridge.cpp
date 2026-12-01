@@ -141,6 +141,11 @@ private:
 };
 #endif
 
+// ID of the error status sent for a rejected client channel, used to remove it on unadvertise.
+inline std::string rejectedClientChannelStatusId(ClientId clientId, ChannelId channelId) {
+  return "client-publish-rejected:" + std::to_string(clientId) + ":" + std::to_string(channelId);
+}
+
 }  // namespace
 
 using namespace std::chrono_literals;
@@ -1105,20 +1110,21 @@ bool FoxgloveBridge::admitClientChannel(ClientTransport transport, ClientId clie
   // The client-facing status must not reveal the parameter or its patterns; details go to the log.
   const std::string statusMessage =
     "Publishing to topic '" + resolvedTopicName + "' is not permitted";
+  const std::string statusId = rejectedClientChannelStatusId(clientId, channelId);
   const ChannelAndClientId key = {channelId, clientId};
   const char* logPrefix = "";
   auto statusError = foxglove::FoxgloveError::Ok;
   switch (transport) {
     case ClientTransport::WebSocket:
-      statusError =
-        _server->sendStatus(clientId, foxglove::WebSocketServerStatusLevel::Error, statusMessage);
+      statusError = _server->sendStatus(clientId, foxglove::WebSocketServerStatusLevel::Error,
+                                        statusMessage, std::string_view(statusId));
       _rejectedClientChannels.insert(key);
       break;
 #ifdef FOXGLOVE_REMOTE_ACCESS
     case ClientTransport::Gateway:
       logPrefix = "Gateway: ";
-      statusError =
-        _gateway->sendStatus(clientId, foxglove::RemoteAccessStatusLevel::Error, statusMessage);
+      statusError = _gateway->sendStatus(clientId, foxglove::RemoteAccessStatusLevel::Error,
+                                         statusMessage, std::string_view(statusId));
       _gatewayRejectedClientChannels.insert(key);
       break;
 #endif
@@ -1268,6 +1274,9 @@ void FoxgloveBridge::clientUnadvertise(ClientId clientId, ChannelId clientChanne
   auto it = _clientAdvertisedTopics.find(key);
   if (it == _clientAdvertisedTopics.end()) {
     if (_rejectedClientChannels.erase(key) > 0) {
+      // removeStatus broadcasts, but the ID is unique to this client's channel.
+      const std::string statusId = rejectedClientChannelStatusId(clientId, clientChannelId);
+      (void)_server->removeStatus({std::string_view(statusId)});
       return;
     }
     throw ClientChannelError("Ignoring client unadvertisement from client ID " +
@@ -1869,6 +1878,9 @@ void FoxgloveBridge::gatewayClientUnadvertise(uint32_t clientId,
   auto it = _gatewayClientAdvertisedTopics.find(key);
   if (it == _gatewayClientAdvertisedTopics.end()) {
     if (_gatewayRejectedClientChannels.erase(key) > 0) {
+      // removeStatus broadcasts, but the ID is unique to this client's channel.
+      const std::string statusId = rejectedClientChannelStatusId(clientId, channelId);
+      (void)_gateway->removeStatus({std::string_view(statusId)});
       return;
     }
     RCLCPP_WARN(this->get_logger(),
