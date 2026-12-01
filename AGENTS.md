@@ -41,7 +41,6 @@ The core SDK is written in Rust, with bindings for Python and C/C++, plus TypeSc
 | `schemas/`                                    | Schema definitions (flatbuffer, jsonschema, omgidl, proto, ros) |
 | `ros/`                                        | ROS message package                                             |
 | `scripts/`                                    | Build and code generation scripts                               |
-| `playground/`                                 | Interactive playground/examples                                 |
 
 ## Technology Stack
 
