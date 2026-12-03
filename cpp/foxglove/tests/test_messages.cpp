@@ -117,3 +117,66 @@ TEST_CASE("triangle list primitive returns a schema") {
   REQUIRE(schema.data != NULL);
   REQUIRE(schema.data_len > 0);
 }
+
+TEST_CASE("encode rejects invalid UTF-8 in string fields") {
+  // Invalid UTF-8 returns an error and leaves the message's strings intact.
+  size_t capacity = 0;
+  std::vector<uint8_t> buf(1024);
+
+  SECTION("heap-allocated string") {
+    Log msg;
+    msg.message = std::string(250, 'x') + "\xef";
+    const std::string expected = msg.message;
+
+    REQUIRE(msg.encode(nullptr, 0, &capacity) == FoxgloveError::EncodeError);
+    REQUIRE(msg.encode(buf.data(), buf.size(), &capacity) == FoxgloveError::EncodeError);
+    REQUIRE(msg.message == expected);
+  }
+
+  SECTION("short string in the small-string buffer") {
+    Log msg;
+    msg.message = "\xef";
+    const std::string expected = msg.message;
+
+    REQUIRE(msg.encode(nullptr, 0, &capacity) == FoxgloveError::EncodeError);
+    REQUIRE(msg.encode(buf.data(), buf.size(), &capacity) == FoxgloveError::EncodeError);
+    REQUIRE(msg.message == expected);
+  }
+
+  SECTION("string field after a valid string field") {
+    Log msg;
+    msg.message = "valid";
+    msg.name = std::string(250, 'y');
+    msg.file = std::string(250, 'z') + "\xc3";
+    const std::string expected = msg.file;
+
+    REQUIRE(msg.encode(buf.data(), buf.size(), &capacity) == FoxgloveError::EncodeError);
+    REQUIRE(msg.message == "valid");
+    REQUIRE(msg.name == std::string(250, 'y'));
+    REQUIRE(msg.file == expected);
+  }
+
+  SECTION("string field in a nested message") {
+    SceneUpdate msg;
+    SceneEntity entity;
+    entity.id = "entity";
+    TextPrimitive text;
+    text.text = std::string(250, 'x') + "\xef";
+    entity.texts.push_back(text);
+    msg.entities.push_back(entity);
+    const std::string expected = msg.entities[0].texts[0].text;
+
+    REQUIRE(msg.encode(buf.data(), buf.size(), &capacity) == FoxgloveError::EncodeError);
+    REQUIRE(msg.entities[0].texts[0].text == expected);
+  }
+
+  SECTION("valid UTF-8 still encodes") {
+    Log msg;
+    msg.message = std::string(250, 'x') + "\xc3\xa9";
+
+    REQUIRE(msg.encode(nullptr, 0, &capacity) == FoxgloveError::BufferTooShort);
+    buf.resize(capacity);
+    REQUIRE(msg.encode(buf.data(), buf.size(), &capacity) == FoxgloveError::Ok);
+    REQUIRE(capacity == buf.size());
+  }
+}
