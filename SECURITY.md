@@ -48,7 +48,7 @@ We treat these as vulnerabilities:
 
 - Memory unsafety, such as out-of-bounds reads or writes and use after free, caused by any input an API accepts. This includes input the API documents as possibly malformed or invalid.
 - Arbitrary code execution: the SDK executing any part of a message, schema, file, or other input as code or commands.
-- A connected client making the SDK do something the application did not enable, such as using a capability the application did not enable, calling a service the application did not register, sending messages on a channel the client did not advertise, or receiving data or responses meant for another client.
+- A connected client making the SDK do something the application did not enable, such as using a capability the application did not enable, calling a service the application did not register, sending messages on a channel the client did not advertise, or receiving data or responses meant for another client. Affecting the availability of the program is not in this category.
 - A connected client getting around the access controls of `foxglove_bridge`: its `capabilities` setting, its topic, service, parameter, and client topic whitelists, or its asset URI allowlist.
 - The SDK reading or writing files other than the ones the application asked it to.
 
