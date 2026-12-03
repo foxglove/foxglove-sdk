@@ -36,11 +36,13 @@ Security fixes are made to the latest release of each package and published as a
 
 The SDK runs inside an application and handles data the application does not control:
 
-- Messages from clients connected to the WebSocket server or through remote access: subscriptions, client-published channels and messages, service calls, parameter requests, asset requests, and the other messages in the protocol. The WebSocket server does not authenticate clients, so anyone who can reach it can send these.
+- Messages from clients connected to the WebSocket server or through remote access: subscriptions, client-published channels and messages, service calls, parameter requests, asset requests, and the other messages in the protocol. The WebSocket server does not authenticate clients, so anyone who can reach it can send these. Remote access clients connect through the Foxglove platform, and the SDK does not check them itself.
 - Files read by data loaders built with the data loader libraries.
 - Data that comes from outside the program and that the application passes to the SDK, such as log messages, strings and other fields in messages, images, point clouds, and encoded message payloads.
 
 The SDK is expected to handle any of these, however malformed, without corrupting memory or executing any of it as code.
+
+The SDK does not protect the availability of the program it runs in. If a connected client must not be able to affect your application, run the WebSocket server or remote access gateway in a separate process with its own resource limits.
 
 We treat these as vulnerabilities:
 
@@ -48,14 +50,13 @@ We treat these as vulnerabilities:
 - Arbitrary code execution: the SDK executing any part of a message, schema, file, or other input as code or commands.
 - A connected client making the SDK do something the application did not enable, such as using a capability the application did not enable, calling a service the application did not register, sending messages on a channel the client did not advertise, or receiving data or responses meant for another client.
 - A connected client getting around the access controls of `foxglove_bridge`: its `capabilities` setting, its topic, service, parameter, and client topic whitelists, or its asset URI allowlist.
-- A client that has not authenticated, such as any client of the WebSocket server, crashing the program the SDK runs in.
 - The SDK reading or writing files other than the ones the application asked it to.
 
 We treat these as ordinary bugs. Please report them in a [public issue](https://github.com/foxglove/foxglove-sdk/issues):
 
 - Malformed data from the application or a file causing an error, exception, or panic that does not corrupt memory.
-- Excessive memory or CPU use, including a connected client sending many or large requests.
-- A client that has authenticated, such as a remote access participant, crashing the program.
+- Excessive memory or CPU use, such as from large or malformed data the application passes to the SDK.
+- A connected client crashing the program the SDK runs in, making it hang, or making it use excessive memory or CPU, unless it does so by corrupting memory.
 - The SDK sending or writing data that does not conform to the protocol, file format, or schema it claims to follow.
 
 These are outside this policy:
