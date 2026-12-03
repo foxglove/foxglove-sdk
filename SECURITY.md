@@ -48,13 +48,14 @@ We treat these as vulnerabilities:
 - Arbitrary code execution: the SDK executing any part of a message, schema, file, or other input as code or commands.
 - A connected client making the SDK do something the application did not enable, such as using a capability the application did not enable, calling a service the application did not register, sending messages on a channel the client did not advertise, or receiving data or responses meant for another client.
 - A connected client getting around the access controls of `foxglove_bridge`: its `capabilities` setting, its topic, service, parameter, and client topic whitelists, or its asset URI allowlist.
-- A connected client crashing the program the SDK runs in.
+- A client that has not authenticated, such as any client of the WebSocket server, crashing the program the SDK runs in.
 - The SDK reading or writing files other than the ones the application asked it to.
 
 We treat these as ordinary bugs. Please report them in a [public issue](https://github.com/foxglove/foxglove-sdk/issues):
 
 - Malformed data from the application or a file causing an error, exception, or panic that does not corrupt memory.
 - Excessive memory or CPU use, including a connected client sending many or large requests.
+- A client that has authenticated, such as a remote access participant, crashing the program.
 - The SDK sending or writing data that does not conform to the protocol, file format, or schema it claims to follow.
 
 These are outside this policy:
