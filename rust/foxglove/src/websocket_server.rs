@@ -33,7 +33,7 @@ use crate::{AppUrl, ChannelDescriptor, Context, FoxgloveError, runtime::get_runt
 /// queue, using the same configured queue size. If the control queue fills, then the slow client is
 /// dropped.
 ///
-/// [Connecting to data]: https://docs.foxglove.dev/docs/connecting-to-data/introduction
+/// [Connecting to data]: https://foxglove.dev/docs/visualization/connecting
 #[must_use]
 #[derive(Debug)]
 pub struct WebSocketServer {

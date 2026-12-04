@@ -16,7 +16,7 @@ type MapOfSets = HashMap<String, HashSet<String>>;
 /// [publish_connection_graph][crate::WebSocketServerHandle::publish_connection_graph], and
 /// visualized in the Foxglove [Topic Graph panel].
 ///
-/// [Topic Graph panel]: https://docs.foxglove.dev/docs/visualization/panels/topic-graph
+/// [Topic Graph panel]: https://foxglove.dev/docs/visualization/panels/topic-graph
 #[derive(Debug, Default, Clone)]
 pub struct ConnectionGraph {
     /// A map of active topic names to the set of string publisher ids.

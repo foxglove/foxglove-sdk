@@ -7,7 +7,7 @@ Foxglove SDK documentation
 
 Version: |release|
 
-The official `Foxglove <https://docs.foxglove.dev/docs>`_ SDK for Python.
+The official `Foxglove <https://foxglove.dev/docs>`_ SDK for Python.
 
 This package provides support for integrating with the Foxglove platform. It can be used to log
 events to local `MCAP <https://mcap.dev/>`_ files, a local WebSocket server, or a remote access
@@ -25,7 +25,7 @@ This will depend on your package manager. Our `examples
 To record messages, you need to initialize a sink such as an MCAP file writer, a WebSocket server,
 or a remote access gateway.
 
-For a hands-on walk-through, see https://docs.foxglove.dev/docs/sdk/example?lang=python.
+For a hands-on walk-through, see https://foxglove.dev/docs/sdk/example?lang=python.
 
 Concepts
 --------

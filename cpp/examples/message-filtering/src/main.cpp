@@ -79,7 +79,7 @@ PointCloud makePointCloud(const std::chrono::duration<double>& elapsed) {
     buffer.push_back(static_cast<std::byte>(a));
   }
 
-  // https://docs.foxglove.dev/docs/visualization/message-schemas/packed-element-field
+  // https://foxglove.dev/docs/sdk/schemas/packed-element-field
   std::vector<PackedElementField> fields = {
     PackedElementField{
       "x",

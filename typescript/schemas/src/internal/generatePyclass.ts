@@ -282,7 +282,7 @@ function generateMessageClass(schema: FoxgloveMessageSchema): string {
     `///`,
     ...schema.fields.map((field) => rustDoc(pythonParamDoc(field))),
     `///`,
-    `/// See https://docs.foxglove.dev/docs/visualization/message-schemas/${constantToKebabCase(className)}`,
+    `/// See https://foxglove.dev/docs/sdk/schemas/${constantToKebabCase(className)}`,
     `#[pyclass(from_py_object, module = "foxglove.messages")]`,
     `#[derive(Clone)]`,
     `pub(crate) struct ${className}(pub(crate) foxglove::messages::${className});`,
@@ -633,7 +633,8 @@ function constantToTitleCase(str: string): string {
 function constantToKebabCase(name: string): string {
   return name
     .replace(/^[A-Z]/, (match) => match.toLowerCase())
-    .replace(/([A-Z])/g, (match) => `-${match.toLowerCase()}`);
+    .replace(/([A-Z])/g, (match) => `-${match.toLowerCase()}`)
+    .replace(/([a-z])(\d)/g, "$1-$2");
 }
 
 function structName(name: string): string {
