@@ -18,6 +18,7 @@ use parking_lot::RwLock;
 use smallvec::SmallVec;
 use tokio::io::AsyncReadExt;
 use tokio::runtime::Handle;
+use tokio::task::JoinHandle;
 use tokio_util::{io::StreamReader, sync::CancellationToken};
 use tracing::{debug, error, info, trace, warn};
 
@@ -294,6 +295,15 @@ fn build_advertise_services_msg(services: &[Arc<Service>]) -> Option<AdvertiseSe
     Some(msg)
 }
 
+/// Why [`RemoteAccessSession::handle_room_events`] returned.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum SessionEnd {
+    /// The room disconnected, the event stream ended, or the session went idle.
+    Stopped,
+    /// The room ran out of data track handles. Only a new room recovers.
+    HandlesExhausted,
+}
+
 /// RemoteAccessSession tracks a connected LiveKit session (the Room)
 /// and any state that is specific to that session.
 /// We discard this state if we close or lose the connection.
@@ -368,6 +378,11 @@ pub(super) struct RemoteAccessSession {
     /// to `foxglove.CompressedPointCloud` before delivery to participants. `None` applies
     /// the default: compress every compressible Lossy channel with the default options.
     point_cloud_compression: Option<Arc<dyn PointCloudCompressionPolicy>>,
+    /// Cancelled by a data track publish task when the room runs out of data track handles.
+    /// The session then ends, so that the next session starts with a new room.
+    data_track_handles_exhausted: CancellationToken,
+    /// Earliest time the session may end to reclaim data track handles.
+    handle_reset_not_before: tokio::time::Instant,
 }
 
 impl Sink for RemoteAccessSession {
@@ -655,6 +670,9 @@ impl RemoteAccessSession {
             active_compression_warnings: parking_lot::Mutex::new(HashMap::new()),
             video_encoder: params.video_encoder,
             point_cloud_compression: params.point_cloud_compression,
+            data_track_handles_exhausted: CancellationToken::new(),
+            handle_reset_not_before: tokio::time::Instant::now()
+                + data_track::MIN_SESSION_AGE_FOR_HANDLE_RESET,
         })
     }
 
@@ -912,21 +930,23 @@ impl RemoteAccessSession {
     /// Shut down the session: cancel every participant's flush-task, await
     /// their completion, then close the LiveKit room in the background.
     ///
+    /// Returns the room-close task's handle, which callers may wait on or drop. The task is
+    /// never aborted.
+    ///
     /// The caller must ensure that `handle_room_events` has stopped so no new
     /// `remove_participant` / `reset_participant` calls can race with us.
-    pub(super) async fn close(&self) {
+    pub(super) async fn close(&self) -> JoinHandle<RoomResult<()>> {
         // Cancel flush-tasks and await them before tearing down the transport.
         // In-flight writes either complete or fail once `room.close()` runs.
         self.participant_registry.shutdown().await;
 
         // `Room::close()` has been seen hanging indefinitely, and `Room` has no `Drop` impl, so
-        // the close must run to completion rather than be cancelled. Nothing downstream depends
-        // on it finishing: a healthy close takes milliseconds, and if the old participant is
-        // still in the room when we reconnect, the SFU evicts it as a duplicate identity.
+        // the close must run to completion rather than be cancelled.
         let room = self.room.clone();
         let session_id = self.remote_access_session_id().map(str::to_string);
         self.runtime.spawn(async move {
-            match room.close().await {
+            let result = room.close().await;
+            match &result {
                 Ok(()) => info!(remote_access_session_id = session_id, "room closed"),
                 Err(e) => error!(
                     remote_access_session_id = session_id,
@@ -934,7 +954,8 @@ impl RemoteAccessSession {
                     "failed to close room: {e}",
                 ),
             }
-        });
+            result
+        })
     }
 
     /// Read framed messages from a client byte stream on the control channel.
@@ -1739,12 +1760,13 @@ impl RemoteAccessSession {
 
     /// Listen for room events and dispatch them.
     ///
-    /// Returns when the room is disconnected, the event stream ends, or the session has been
-    /// idle (no active participants) for longer than `device_wait_for_viewer`.
+    /// Returns when the room is disconnected, the event stream ends, the session has been
+    /// idle (no active participants) for longer than `device_wait_for_viewer`, or the room
+    /// has run out of data track handles.
     pub(super) async fn handle_room_events(
         self: &Arc<Self>,
         mut room_events: tokio::sync::mpsc::UnboundedReceiver<RoomEvent>,
-    ) {
+    ) -> SessionEnd {
         let remote_access_session_id = self.remote_access_session_id();
         // Track when the room most recently had no active viewers. The idle countdown is
         // applied symmetrically to the initial join (in case a wake fires but the viewer
@@ -1787,7 +1809,7 @@ impl RemoteAccessSession {
                 event = room_events.recv() => {
                     let Some(event) = event else { break };
                     if !self.handle_room_event(event).await {
-                        return;
+                        return SessionEnd::Stopped;
                     }
                 }
                 // Wake when new reset requests arrive.
@@ -1803,7 +1825,17 @@ impl RemoteAccessSession {
                         remote_access_session_id,
                         "no active viewers within device_wait_for_viewer window; returning to dormant"
                     );
-                    return;
+                    return SessionEnd::Stopped;
+                }
+                () = data_track::wait_for_handle_reset(
+                    &self.data_track_handles_exhausted,
+                    self.handle_reset_not_before,
+                ) => {
+                    warn!(
+                        remote_access_session_id,
+                        "ending session to reclaim data track handles"
+                    );
+                    return SessionEnd::HandlesExhausted;
                 }
             }
         }
@@ -1811,6 +1843,7 @@ impl RemoteAccessSession {
             remote_access_session_id,
             "stopped listening for room events"
         );
+        SessionEnd::Stopped
     }
 
     /// Handles a single room event. Returns `true` to keep the event loop running,
@@ -2934,6 +2967,7 @@ impl RemoteAccessSession {
                 self.room.local_participant(),
                 *channel_id,
                 self.cancellation_token.clone(),
+                self.data_track_handles_exhausted.clone(),
                 self.max_data_track_message_size,
             );
             self.channel_registry
