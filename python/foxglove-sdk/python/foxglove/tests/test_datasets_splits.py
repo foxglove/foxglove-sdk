@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 from foxglove.datasets import DatasetSplit, EpisodeReader, SplitSummary, inspect_splits
 from foxglove.datasets.reader import _Plan, _plan
+from foxglove.datasets.splits import SplitName
 
 from .datasets_helpers import Client, Page
 
@@ -38,6 +39,8 @@ class SplitClient(Client):
         entries = self.entries
         if query == "label:left":
             entries = [e for e in self.entries if e["episode"]["id"] == "a"]
+        elif query == "label:endpoints":
+            entries = [e for e in self.entries if e["episode"]["id"] in ("a", "c")]
         elif query == "label:missing":
             entries = []
         return SplitPage(entries)
@@ -445,7 +448,7 @@ def test_properties_query_filters_splits_and_inspect_splits() -> None:
         properties_query="label:left",
         client_factory=lambda: client,
     )
-    assert client.properties_queries == ["label:left"]
+    assert client.properties_queries == [None, "label:left"]
     assert sum(summary.episode_count for summary in summaries.values()) == 1
     assert sum(summary.group_count for summary in summaries.values()) == 1
 
@@ -485,3 +488,75 @@ def test_properties_query_filters_splits_and_inspect_splits() -> None:
             properties_query="  ",
             client_factory=lambda: client,
         )
+
+
+def test_properties_query_preserves_full_version_split_membership_and_custom_groups() -> (
+    None
+):
+    client = SplitClient()
+    # Episode "b" bridges recordings r1 and r2; "label:endpoints" excludes "b".
+    ids = {"a": ["r1"], "b": ["r1", "r2"], "c": ["r2"], "d": ["r3"]}
+    for entry in client.entries:
+        entry["episode"]["recordings"] = [
+            {"id": rid} for rid in ids[entry["episode"]["id"]]
+        ]
+
+    split_names: tuple[SplitName, ...] = ("train", "validation", "test")
+
+    # Without custom groups, "a" and "c" must remain in the same split as in the
+    # unfiltered version even though their bridging episode "b" is filtered out.
+    for seed in range(20):
+        split = DatasetSplit(train=0.5, validation=0.25, test=0.25, seed=seed)
+        full_pools = pools(client, split)
+        filtered_pools = {
+            name: {
+                ep.id
+                for ep in plan(
+                    client, split, name, properties_query="label:endpoints"
+                ).episodes
+            }
+            for name in split_names
+        }
+        for name in split_names:
+            assert filtered_pools[name] == full_pools[name] & {"a", "c"}
+        summaries = inspect_splits(
+            "dataset",
+            version=7,
+            split_config=split,
+            properties_query="label:endpoints",
+            client_factory=lambda: client,
+        )
+        for name in split_names:
+            assert summaries[name].episode_count == len(filtered_pools[name])
+            expected_groups = 1 if filtered_pools[name] else 0
+            assert summaries[name].group_count == expected_groups
+
+    # Custom groups covering the full dataset version work with properties_query.
+    grouped_split = DatasetSplit(
+        train=0.5,
+        validation=0.25,
+        test=0.25,
+        seed=8,
+        groups={"a": "session-1", "b": "session-1", "c": "session-2", "d": "session-2"},
+    )
+    full_grouped = pools(client, grouped_split)
+    filtered_grouped = {
+        name: {
+            ep.id
+            for ep in plan(
+                client, grouped_split, name, properties_query="label:left"
+            ).episodes
+        }
+        for name in split_names
+    }
+    for name in split_names:
+        assert filtered_grouped[name] == full_grouped[name] & {"a"}
+    grouped_summaries = inspect_splits(
+        "dataset",
+        version=7,
+        split_config=grouped_split,
+        properties_query="label:left",
+        client_factory=lambda: client,
+    )
+    for name in split_names:
+        assert grouped_summaries[name].episode_count == len(filtered_grouped[name])

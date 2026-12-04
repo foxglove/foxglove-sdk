@@ -351,17 +351,29 @@ def _plan(
             if object_store_factory is not None
             else _CloudObjectStore
         )
+    client = _open_version(dataset_id, version, make_client)
+    selected: set[str] | None = None
     episodes = []
     recordings: dict[str, tuple[str, ...]] = {}
-    for episode in _version_episodes(
+    if split_config is not None and split is not None and properties_query is not None:
+        # Partition the full version first so split membership stays consistent
+        # across queries and custom split_config.groups cover the full version.
+        for episode in _fetch_version_episodes(
+            client, dataset_id, version, include_recordings=True
+        ):
+            recordings[episode["id"]] = _recording_ids(episode)
+        selected = split_config._select(recordings, split)
+    for episode in _fetch_version_episodes(
+        client,
         dataset_id,
         version,
-        make_client,
-        include_recordings=make_store is not None or split_config is not None,
+        include_recordings=(
+            make_store is not None or (split_config is not None and selected is None)
+        ),
         include_properties=include_properties,
         properties_query=properties_query,
     ):
-        if split_config is not None:
+        if split_config is not None and selected is None:
             recordings[episode["id"]] = _recording_ids(episode)
         episodes.append(
             _Episode(
@@ -385,7 +397,8 @@ def _plan(
     # Make rank/worker partitioning independent of pagination order and sort ties.
     episodes.sort(key=lambda episode: episode.id)
     if split_config is not None and split is not None:
-        selected = split_config._select(recordings, split)
+        if selected is None:
+            selected = split_config._select(recordings, split)
         episodes = [episode for episode in episodes if episode.id in selected]
     return _Plan(
         dataset_id,
@@ -397,24 +410,32 @@ def _plan(
     )
 
 
-def _version_episodes(
+def _open_version(
     dataset_id: str,
     version: int,
     client_factory: ClientFactory,
+) -> _Client:
+    if not dataset_id:
+        raise ValueError("dataset_id must be nonempty")
+    if version < 1:
+        raise ValueError("version must be a positive integer")
+    client = client_factory()
+    info = client.get_dataset_version(dataset_id=dataset_id, version_number=version)
+    if info.get("has_missing_recordings", False):
+        raise ValueError("Dataset version contains missing recordings")
+    return client
+
+
+def _fetch_version_episodes(
+    client: _Client,
+    dataset_id: str,
+    version: int,
     *,
     include_recordings: bool,
     include_properties: bool = False,
     properties_query: str | None = None,
 ) -> Iterator[Mapping[str, Any]]:
-    if not dataset_id:
-        raise ValueError("dataset_id must be nonempty")
-    if version < 1:
-        raise ValueError("version must be a positive integer")
     _validate_properties_query(properties_query)
-    client = client_factory()
-    info = client.get_dataset_version(dataset_id=dataset_id, version_number=version)
-    if info.get("has_missing_recordings", False):
-        raise ValueError("Dataset version contains missing recordings")
     if properties_query is not None:
         page = client.get_dataset_version_episodes(
             dataset_id=dataset_id,
@@ -479,8 +500,10 @@ def inspect_splits(
         committed version or the dataset's draft.
     :param split_config: Required. Split configuration to inspect.
     :param properties_query: Optional. Server-side episode filter of
-        space-separated ``key:value`` custom property terms. Only episodes
-        matching every term are included.
+        space-separated ``key:value`` custom property terms. Split membership
+        is computed over the full dataset version before intersecting with
+        the matching episodes, so counts reflect the filtered pool without
+        changing which split a recording group belongs to.
     :param client_factory: Optional. Callable that returns the API client, for
         custom authentication or endpoints, as with ``read_dataset``. The default
         client uses ``FOXGLOVE_API_TOKEN``.
@@ -505,23 +528,44 @@ def inspect_splits(
         raise ValueError("split_config must be a DatasetSplit")
     _validate_properties_query(properties_query)
     make_client = client_factory if client_factory is not None else _make_client
+    client = _open_version(dataset_id, version, make_client)
     recordings = {
         episode["id"]: _recording_ids(episode)
-        for episode in _version_episodes(
+        for episode in _fetch_version_episodes(
+            client, dataset_id, version, include_recordings=True
+        )
+    }
+    partitions = split_config._partition(recordings)
+    if properties_query is None:
+        return {
+            name: SplitSummary(
+                group_count=len(groups),
+                episode_count=sum(len(episodes) for episodes in groups.values()),
+            )
+            for name, groups in partitions.items()
+        }
+    matched = {
+        episode["id"]
+        for episode in _fetch_version_episodes(
+            client,
             dataset_id,
             version,
-            make_client,
-            include_recordings=True,
+            include_recordings=False,
             properties_query=properties_query,
         )
     }
-    return {
-        name: SplitSummary(
-            group_count=len(groups),
-            episode_count=sum(len(episodes) for episodes in groups.values()),
+    summaries: dict[SplitName, SplitSummary] = {}
+    for name, groups in partitions.items():
+        filtered_groups = [
+            filtered
+            for episodes in groups.values()
+            if (filtered := [ep_id for ep_id in episodes if ep_id in matched])
+        ]
+        summaries[name] = SplitSummary(
+            group_count=len(filtered_groups),
+            episode_count=sum(len(episodes) for episodes in filtered_groups),
         )
-        for name, groups in split_config._partition(recordings).items()
-    }
+    return summaries
 
 
 def _locations(

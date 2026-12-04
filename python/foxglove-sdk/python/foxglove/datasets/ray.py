@@ -180,6 +180,8 @@ def read_dataset(
         space-separated ``key:value`` custom property terms. Evaluated during
         planning so only matching episodes are downloaded. Episodes that match
         every term are included. Works with or without ``include_properties``.
+        When combined with ``split_config``, splits are computed over the full
+        dataset version before intersecting with the matching episodes.
     :param client_factory: Optional. Callable that returns the API client,
         overriding API authentication or endpoints. The default client uses
         ``FOXGLOVE_API_TOKEN``. For object storage the API client factory is only
