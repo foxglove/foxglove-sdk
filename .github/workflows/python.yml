@@ -480,18 +480,25 @@ jobs:
       contents: write
       attestations: write
     steps:
+      # pypa/gh-action-pypi-publish uploads every file in a single directory, so
+      # merge the per-platform wheel artifacts and the sdist into one.
       - uses: actions/download-artifact@v8
         with:
-          path: python/foxglove-sdk
-      - uses: astral-sh/setup-uv@v10.4.0
-      - run: find python/foxglove-sdk/wheels-*
+          pattern: wheels-*
+          merge-multiple: true
+          path: python/foxglove-sdk/dist
+      - run: ls -l python/foxglove-sdk/dist
       - name: Generate artifact attestation
         uses: actions/attest-build-provenance@v4
         with:
-          subject-path: "python/foxglove-sdk/wheels-*/*"
+          subject-path: "python/foxglove-sdk/dist/*"
+      # Publishing via Trusted Publishing also uploads PEP 740 attestations, so
+      # PyPI shows provenance for each file.
       - name: Publish to PyPI
-        run: uv publish --check-url https://pypi.org/simple/ wheels-*/*
-        working-directory: python/foxglove-sdk
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: python/foxglove-sdk/dist
+          skip-existing: true
 
   test-sdk-examples:
     runs-on: ubuntu-latest
