@@ -126,7 +126,7 @@ async fn main() {
     // handled before any other setup runs.
     LazyLock::force(&ARGS);
 
-    let env = env_logger::Env::default().default_filter_or("info");
+    let env = env_logger::Env::default().default_filter_or("info,libwebrtc=error");
     env_logger::init_from_env(env);
 
     tracing::info!(

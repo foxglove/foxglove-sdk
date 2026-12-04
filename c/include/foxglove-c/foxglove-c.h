@@ -6377,14 +6377,16 @@ foxglove_error foxglove_gateway_publish_connection_graph(const struct foxglove_g
 /**
  * Initialize SDK logging with the given severity level.
  *
- * The SDK logs informational messages to stderr. Any messages below the given level are not
- * logged.
+ * The SDK logs to stderr. Messages from the SDK below the given level are not logged. Messages
+ * from its dependencies are logged at warning level or the given level, whichever is quieter,
+ * except for the bundled WebRTC library (target "libwebrtc"), which logs errors at most.
  *
  * This function should be called before other Foxglove initialization to capture output from all
  * components. Subsequent calls will have no effect.
  *
- * Log level may be overridden with the FOXGLOVE_LOG_LEVEL environment variable: "debug", "info",
- * "warn", "error", or "off". The default level is "info".
+ * The FOXGLOVE_LOG_LEVEL environment variable takes precedence over the given level. It accepts
+ * the same directives as env_logger's RUST_LOG, e.g. "debug" or "foxglove=debug,libwebrtc=warn".
+ * libwebrtc stays at error level unless a directive names it.
  *
  * Log styles (colors) may be configured with the FOXGLOVE_LOG_STYLE environment variable "never",
  * "always", or "auto" (default).

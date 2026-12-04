@@ -62,7 +62,7 @@ static SCENE_CHANNEL: LazyChannel<SceneUpdate> = LazyChannel::new("/scene");
 
 #[tokio::main]
 async fn main() {
-    let env = env_logger::Env::default().default_filter_or("info");
+    let env = env_logger::Env::default().default_filter_or("info,libwebrtc=error");
     env_logger::init_from_env(env);
 
     let asset_server = AssetServer::new();
