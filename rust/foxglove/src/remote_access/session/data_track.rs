@@ -29,6 +29,74 @@ pub(crate) struct OversizedDropReport {
     pub size_limit: usize,
 }
 
+/// Per-track failure budgets.
+///
+/// A publish attempt that reaches the SFU consumes a handle from the room's 16-bit
+/// handle space, which is shared by all channels and never reclaimed.
+const MAX_TRANSIENT_FAILURES: u32 = 30;
+const MAX_UNCLASSIFIED_FAILURES: u32 = 10;
+
+/// How a [`PublishError`] affects retries.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PublishErrorKind {
+    /// Retrying cannot succeed.
+    Permanent,
+    /// The room is not connected. Not budgeted, because these failures mostly occur
+    /// before a handle is allocated.
+    Disconnected,
+    /// Usually clears on its own.
+    Transient,
+    /// Might clear on its own. Includes SFU rejections, whose reason livekit discards.
+    Unclassified,
+}
+
+impl From<&PublishError> for PublishErrorKind {
+    fn from(e: &PublishError) -> Self {
+        match e {
+            PublishError::NotAllowed
+            | PublishError::InvalidName
+            | PublishError::InvalidSchema(_)
+            | PublishError::LimitReached => Self::Permanent,
+            PublishError::Disconnected => Self::Disconnected,
+            // DuplicateName can persist if the SFU registered a publish that timed out locally.
+            PublishError::DuplicateName | PublishError::Timeout => Self::Transient,
+            PublishError::Internal(_) => Self::Unclassified,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RetryDecision {
+    Retry,
+    GiveUp,
+}
+
+/// Tracks a data track's failed publishes against its budgets.
+#[derive(Debug, Default)]
+struct RetryPolicy {
+    transient_failures: u32,
+    unclassified_failures: u32,
+}
+
+impl RetryPolicy {
+    fn on_failure(&mut self, kind: PublishErrorKind) -> RetryDecision {
+        let (failures, max) = match kind {
+            PublishErrorKind::Permanent => return RetryDecision::GiveUp,
+            PublishErrorKind::Disconnected => return RetryDecision::Retry,
+            PublishErrorKind::Transient => (&mut self.transient_failures, MAX_TRANSIENT_FAILURES),
+            PublishErrorKind::Unclassified => {
+                (&mut self.unclassified_failures, MAX_UNCLASSIFIED_FAILURES)
+            }
+        };
+        *failures += 1;
+        if *failures < max {
+            RetryDecision::Retry
+        } else {
+            RetryDecision::GiveUp
+        }
+    }
+}
+
 /// Manages the lifecycle of a single published data track.
 pub(crate) struct DataTrack {
     /// Shared cell where the publish task deposits the track on success.
@@ -54,7 +122,8 @@ pub(crate) struct DataTrack {
 }
 
 impl DataTrack {
-    /// Spawn a task to publish a data track, retrying on errors until cancelled.
+    /// Spawn a task to publish a data track, retrying failures per [`RetryPolicy`]
+    /// until published or cancelled. If the task gives up, the channel has no data track.
     ///
     /// The track is named `data-ch-{channel_id}`, which is unique within a session
     /// because channel IDs are never reused.
@@ -80,6 +149,7 @@ impl DataTrack {
             const INITIAL_BACKOFF: Duration = Duration::from_millis(100);
             const MAX_BACKOFF: Duration = Duration::from_secs(3);
             let mut backoff = INITIAL_BACKOFF;
+            let mut policy = RetryPolicy::default();
 
             loop {
                 if close_clone.is_cancelled() {
@@ -89,20 +159,27 @@ impl DataTrack {
                     () = session_cancel.cancelled() => return,
                     result = local_participant.publish_data_track(name.clone()) => result,
                 };
-                match result {
+                let e = match result {
                     Ok(published) => {
                         track_clone.set(published).ok();
                         debug!("data track {name} published");
                         return;
                     }
-                    Err(PublishError::DuplicateName) => {
+                    Err(e) => e,
+                };
+                match policy.on_failure(PublishErrorKind::from(&e)) {
+                    RetryDecision::GiveUp => {
+                        error!("failed to publish data track {name}, giving up: {e:?}");
+                        return;
+                    }
+                    RetryDecision::Retry if matches!(e, PublishError::DuplicateName) => {
                         debug!(
                             "data track {name} still being unpublished at SFU, \
                              retrying in {backoff:?}"
                         );
                     }
-                    Err(e) => {
-                        error!(
+                    RetryDecision::Retry => {
+                        warn!(
                             "failed to publish data track {name}: {e:?}, \
                              retrying in {backoff:?}"
                         );
@@ -263,5 +340,26 @@ mod tests {
         // An at-limit message takes the normal path: no report, not counted.
         assert_eq!(track.log(channel_id, &[0u8; 16], &metadata), Ok(()));
         assert_eq!(track.oversized_dropped(), 1);
+    }
+
+    /// Returns the failure on which a fresh policy gives up, if it does within 1000.
+    fn failures_until_give_up(kind: PublishErrorKind) -> Option<u32> {
+        let mut policy = RetryPolicy::default();
+        (1..=1000).find(|_| policy.on_failure(kind) == RetryDecision::GiveUp)
+    }
+
+    #[test]
+    fn retry_policy_budget_depends_on_error_kind() {
+        for (kind, expected) in [
+            (PublishErrorKind::Permanent, Some(1)),
+            (PublishErrorKind::Transient, Some(MAX_TRANSIENT_FAILURES)),
+            (
+                PublishErrorKind::Unclassified,
+                Some(MAX_UNCLASSIFIED_FAILURES),
+            ),
+            (PublishErrorKind::Disconnected, None),
+        ] {
+            assert_eq!(failures_until_give_up(kind), expected, "{kind:?}");
+        }
     }
 }
