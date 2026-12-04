@@ -9,7 +9,7 @@ use std::{
 
 use indexmap::IndexSet;
 
-use livekit::{Room, RoomEvent, RoomOptions, options::VideoCodec};
+use livekit::{ConnectionState, Room, RoomEvent, RoomOptions, options::VideoCodec};
 use tokio::{runtime::Handle, sync::OnceCell, sync::mpsc::UnboundedReceiver, task::JoinHandle};
 use tokio_util::sync::CancellationToken;
 use tracing::{error, info, warn};
@@ -27,7 +27,7 @@ use crate::{
         AssetHandler, Capability, RemoteAccessError,
         protocol_version::{self, REMOTE_ACCESS_PROTOCOL_VERSION},
         qos::QosClassifier,
-        session::{RemoteAccessSession, SessionParams},
+        session::{RemoteAccessSession, SessionEnd, SessionParams},
         suppress_video_transcode::SuppressVideoTranscode,
         watch::Watch,
         watch_loop::{
@@ -46,6 +46,9 @@ use crate::{
 type Result<T> = std::result::Result<T, Box<RemoteAccessError>>;
 
 use super::session::{DEFAULT_MAX_DATA_TRACK_MESSAGE_SIZE, DEFAULT_MESSAGE_BACKLOG_SIZE};
+
+/// How long a direct rejoin waits for the old room to close.
+const ROOM_CLOSE_WAIT_BEFORE_REJOIN: Duration = Duration::from_secs(5);
 
 /// The status of the remote access gateway connection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -119,7 +122,8 @@ struct DeviceContext {
 }
 
 /// A `wake` from the watch stream paired with the `device_wait_for_viewer` advertised by the
-/// `hello` event of the same stream.
+/// `hello` event of the same stream. A session that ends to reclaim data track handles builds
+/// one from its own room, to rejoin without waiting for a wake.
 #[derive(Debug)]
 struct WakeSignal {
     wake: WatchWakeEvent,
@@ -391,16 +395,22 @@ impl RemoteAccessConnection {
     }
 
     /// One iteration of the outer control loop: sit dormant on the SSE watch stream until a
-    /// wake arrives (or the connection is cancelled), then join LiveKit and run the session to
-    /// completion. Returns when either phase has finished and it's time for the outer loop to
-    /// decide whether to iterate again.
+    /// wake arrives (or the connection is cancelled), then join LiveKit and run sessions until
+    /// one ends without asking to rejoin the room directly. Returns when it's time for the outer
+    /// loop to decide whether to iterate again.
     async fn run(&self) {
-        let Some(wake_signal) = self.watch_until_wake().await else {
+        let Some(mut wake_signal) = self.watch_until_wake().await else {
             // Either cancelled or the device context could not be initialized; the outer loop
             // will observe cancellation or retry as appropriate.
             return;
         };
-        self.run_session(wake_signal).await;
+        while let Some(rejoin) = self.run_session(wake_signal).await {
+            info!(
+                remote_access_session_id = self.remote_access_session_id(),
+                "rejoining room to reclaim data track handles"
+            );
+            wake_signal = rejoin;
+        }
     }
 
     /// Runs the dormant phase. Opens the watch stream, heartbeats it, and returns on wake.
@@ -521,20 +531,25 @@ impl RemoteAccessConnection {
 
     /// Joins LiveKit with the wake credentials and runs the session until cancelled,
     /// disconnected, or idle.
-    async fn run_session(&self, wake_signal: WakeSignal) {
+    ///
+    /// If the session ended because the room ran out of data track handles, returns a wake
+    /// signal for rejoining the room straight away, carrying the room's latest token.
+    async fn run_session(&self, wake_signal: WakeSignal) -> Option<WakeSignal> {
+        let url = wake_signal.wake.url.clone();
+        let device_wait_for_viewer = wake_signal.device_wait_for_viewer;
         // If connection and cancellation are both ready, prefer the completed connection so the
         // room goes through the normal session teardown path, including an explicit room close.
         let result = tokio::select! {
             biased;
             result = self.connect_session(wake_signal) => result,
-            () = self.cancellation_token.cancelled() => return,
+            () = self.cancellation_token.cancelled() => return None,
         };
         let (session, room_events) = match result {
             Ok(pair) => pair,
             Err(e) => {
-                error!(error = %e, "failed to join room after wake");
+                error!(error = %e, "failed to join room; returning to watch stream");
                 self.set_status(ConnectionStatus::Connecting);
-                return;
+                return None;
             }
         };
 
@@ -552,7 +567,7 @@ impl RemoteAccessConnection {
             );
             *self.session.lock() = None;
             session.close().await;
-            return;
+            return None;
         };
         context.add_sink(session.clone());
 
@@ -599,11 +614,36 @@ impl RemoteAccessConnection {
         }
 
         info!(remote_access_session_id, "running remote access server");
-        tokio::select! {
-            () = self.cancellation_token.cancelled() => (),
-            _ = session.handle_room_events(room_events) => {},
-            _ = session.log_periodic_stats() => {},
-        }
+        let end = tokio::select! {
+            () = self.cancellation_token.cancelled() => None,
+            end = session.handle_room_events(room_events) => Some(end),
+            () = session.log_periodic_stats() => None,
+        };
+        // Rejoin directly only from a connected room; otherwise livekit drops the Leave that
+        // close sends. Capture the token before the room closes; livekit keeps it refreshed
+        // while connected.
+        let rejoin = match end {
+            Some(SessionEnd::HandlesExhausted)
+                if session.room().connection_state() == ConnectionState::Connected =>
+            {
+                Some(WakeSignal {
+                    wake: WatchWakeEvent {
+                        remote_access_session_id: remote_access_session_id.map(str::to_string),
+                        url,
+                        token: session.room().token(),
+                    },
+                    device_wait_for_viewer,
+                })
+            }
+            Some(SessionEnd::HandlesExhausted) => {
+                info!(
+                    remote_access_session_id,
+                    "room not connected; returning to watch stream"
+                );
+                None
+            }
+            _ => None,
+        };
 
         // Normal session teardown returns to the watch loop, so keep reporting Connected: the
         // gateway is still healthy and available for remote access. Cancellation is the only
@@ -643,7 +683,24 @@ impl RemoteAccessConnection {
         // handle_room_events was one arm of the select! above — when the select
         // exits, that future is dropped, so no more remove_participant calls can
         // race with the flush handle drain inside close().
-        session.close().await;
+        let close_task = session.close().await;
+        let rejoin = rejoin?;
+        // Rejoin only once the close has sent the Leave, so viewers see the old participant
+        // leave before the new one joins. On other paths the gateway rejoins only after a wake,
+        // which the API sends once the old participant has left the room.
+        let closed = tokio::select! {
+            () = self.cancellation_token.cancelled() => return None,
+            closed = wait_for_room_close(
+                close_task,
+                ROOM_CLOSE_WAIT_BEFORE_REJOIN,
+                remote_access_session_id,
+            ) => closed,
+        };
+        if !closed {
+            info!(remote_access_session_id, "returning to watch stream");
+            return None;
+        }
+        Some(rejoin)
     }
 
     /// Create and serialize ServerInfo message based on the [`ConnectionParams`].
@@ -772,5 +829,50 @@ impl RemoteAccessConnection {
 
     pub(super) fn shutdown(&self) {
         self.cancellation_token.cancel();
+    }
+}
+
+/// Waits up to `timeout` for a room-close task, and returns whether the room closed cleanly.
+/// On timeout the task is detached, not aborted.
+async fn wait_for_room_close<E>(
+    close_task: JoinHandle<std::result::Result<(), E>>,
+    timeout: Duration,
+    remote_access_session_id: Option<&str>,
+) -> bool {
+    match tokio::time::timeout(timeout, close_task).await {
+        Ok(Ok(Ok(()))) => true,
+        // The close task logs its own error.
+        Ok(Ok(Err(_))) => false,
+        Ok(Err(e)) => {
+            error!(remote_access_session_id, error = %e, "room close task failed");
+            false
+        }
+        Err(_) => {
+            warn!(
+                remote_access_session_id,
+                "room close still pending after {timeout:?}"
+            );
+            false
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn rejoin_requires_clean_room_close() {
+        let wait = Duration::from_secs(5);
+
+        let closed = tokio::spawn(async { Ok::<(), ()>(()) });
+        assert!(wait_for_room_close(closed, wait, None).await);
+
+        let failed = tokio::spawn(async { Err::<(), ()>(()) });
+        assert!(!wait_for_room_close(failed, wait, None).await);
+
+        let panicked: JoinHandle<std::result::Result<(), ()>> =
+            tokio::spawn(async { panic!("room close panicked") });
+        assert!(!wait_for_room_close(panicked, wait, None).await);
     }
 }

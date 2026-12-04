@@ -5,6 +5,7 @@ use std::time::Duration;
 use livekit::prelude::{DataTrackFrame, LocalDataTrack, LocalParticipant, PublishError};
 use tokio::runtime::Handle;
 use tokio::task::JoinHandle;
+use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, error, warn};
 
@@ -36,11 +37,28 @@ pub(crate) struct OversizedDropReport {
 const MAX_TRANSIENT_FAILURES: u32 = 30;
 const MAX_UNCLASSIFIED_FAILURES: u32 = 10;
 
+/// Minimum session age before the session ends to reclaim data track handles.
+///
+/// Each reset briefly disconnects viewers, so this bounds how often they see a drop if
+/// handles keep running out.
+pub(super) const MIN_SESSION_AGE_FOR_HANDLE_RESET: Duration = Duration::from_secs(60);
+
+/// Resolves once `handles_exhausted` is cancelled and `not_before` has passed.
+pub(super) async fn wait_for_handle_reset(
+    handles_exhausted: &CancellationToken,
+    not_before: Instant,
+) {
+    handles_exhausted.cancelled().await;
+    tokio::time::sleep_until(not_before).await;
+}
+
 /// How a [`PublishError`] affects retries.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum PublishErrorKind {
     /// Retrying cannot succeed.
     Permanent,
+    /// The room has no data track handles left. Only a new room can recover.
+    HandlesExhausted,
     /// The room is not connected. Not budgeted, because these failures mostly occur
     /// before a handle is allocated.
     Disconnected,
@@ -55,8 +73,8 @@ impl From<&PublishError> for PublishErrorKind {
         match e {
             PublishError::NotAllowed
             | PublishError::InvalidName
-            | PublishError::InvalidSchema(_)
-            | PublishError::LimitReached => Self::Permanent,
+            | PublishError::InvalidSchema(_) => Self::Permanent,
+            PublishError::LimitReached => Self::HandlesExhausted,
             PublishError::Disconnected => Self::Disconnected,
             // DuplicateName can persist if the SFU registered a publish that timed out locally.
             PublishError::DuplicateName | PublishError::Timeout => Self::Transient,
@@ -69,6 +87,7 @@ impl From<&PublishError> for PublishErrorKind {
 enum RetryDecision {
     Retry,
     GiveUp,
+    ResetSession,
 }
 
 /// Tracks a data track's failed publishes against its budgets.
@@ -82,6 +101,7 @@ impl RetryPolicy {
     fn on_failure(&mut self, kind: PublishErrorKind) -> RetryDecision {
         let (failures, max) = match kind {
             PublishErrorKind::Permanent => return RetryDecision::GiveUp,
+            PublishErrorKind::HandlesExhausted => return RetryDecision::ResetSession,
             PublishErrorKind::Disconnected => return RetryDecision::Retry,
             PublishErrorKind::Transient => (&mut self.transient_failures, MAX_TRANSIENT_FAILURES),
             PublishErrorKind::Unclassified => {
@@ -94,6 +114,66 @@ impl RetryPolicy {
         } else {
             RetryDecision::GiveUp
         }
+    }
+}
+
+/// Calls `publish` until it succeeds, retrying failures per [`RetryPolicy`].
+///
+/// Returns `None` if the policy gives up, the room runs out of data track handles (which
+/// also cancels `handles_exhausted`), or a cancellation token fires.
+async fn publish_with_retries<T, F, Fut>(
+    name: &str,
+    mut publish: F,
+    close: &CancellationToken,
+    session_cancel: &CancellationToken,
+    handles_exhausted: &CancellationToken,
+) -> Option<T>
+where
+    F: FnMut() -> Fut,
+    Fut: Future<Output = Result<T, PublishError>>,
+{
+    const INITIAL_BACKOFF: Duration = Duration::from_millis(100);
+    const MAX_BACKOFF: Duration = Duration::from_secs(3);
+    let mut backoff = INITIAL_BACKOFF;
+    let mut policy = RetryPolicy::default();
+
+    loop {
+        if close.is_cancelled() {
+            return None;
+        }
+        let e = tokio::select! {
+            () = session_cancel.cancelled() => return None,
+            result = publish() => match result {
+                Ok(published) => return Some(published),
+                Err(e) => e,
+            },
+        };
+        match policy.on_failure(PublishErrorKind::from(&e)) {
+            RetryDecision::GiveUp => {
+                error!("failed to publish data track {name}, giving up: {e:?}");
+                return None;
+            }
+            RetryDecision::ResetSession => {
+                warn!(
+                    "failed to publish data track {name}: room is out of data track handles, \
+                     requesting session reset"
+                );
+                handles_exhausted.cancel();
+                return None;
+            }
+            RetryDecision::Retry if matches!(e, PublishError::DuplicateName) => {
+                debug!("data track {name} still being unpublished at SFU, retrying in {backoff:?}");
+            }
+            RetryDecision::Retry => {
+                warn!("failed to publish data track {name}: {e:?}, retrying in {backoff:?}");
+            }
+        }
+        tokio::select! {
+            () = close.cancelled() => return None,
+            () = session_cancel.cancelled() => return None,
+            () = tokio::time::sleep(backoff) => {}
+        }
+        backoff = (backoff * 2).min(MAX_BACKOFF);
     }
 }
 
@@ -132,11 +212,14 @@ impl DataTrack {
     /// in-flight `publish_data_track` calls during session teardown. The per-track
     /// [`close`](Self::close) token only stops retry attempts between calls, so a
     /// normal channel removal never yanks a publish out from under the SFU.
+    ///
+    /// `handles_exhausted` is cancelled if the room runs out of data track handles.
     pub fn publish(
         runtime: &Handle,
         local_participant: LocalParticipant,
         channel_id: ChannelId,
         session_cancel: CancellationToken,
+        handles_exhausted: CancellationToken,
         max_message_size: usize,
     ) -> Self {
         let track = Arc::new(OnceLock::new());
@@ -146,51 +229,18 @@ impl DataTrack {
         let name = format!("data-ch-{}", u64::from(channel_id));
 
         let task = runtime.spawn(async move {
-            const INITIAL_BACKOFF: Duration = Duration::from_millis(100);
-            const MAX_BACKOFF: Duration = Duration::from_secs(3);
-            let mut backoff = INITIAL_BACKOFF;
-            let mut policy = RetryPolicy::default();
-
-            loop {
-                if close_clone.is_cancelled() {
-                    return;
-                }
-                let result = tokio::select! {
-                    () = session_cancel.cancelled() => return,
-                    result = local_participant.publish_data_track(name.clone()) => result,
-                };
-                let e = match result {
-                    Ok(published) => {
-                        track_clone.set(published).ok();
-                        debug!("data track {name} published");
-                        return;
-                    }
-                    Err(e) => e,
-                };
-                match policy.on_failure(PublishErrorKind::from(&e)) {
-                    RetryDecision::GiveUp => {
-                        error!("failed to publish data track {name}, giving up: {e:?}");
-                        return;
-                    }
-                    RetryDecision::Retry if matches!(e, PublishError::DuplicateName) => {
-                        debug!(
-                            "data track {name} still being unpublished at SFU, \
-                             retrying in {backoff:?}"
-                        );
-                    }
-                    RetryDecision::Retry => {
-                        warn!(
-                            "failed to publish data track {name}: {e:?}, \
-                             retrying in {backoff:?}"
-                        );
-                    }
-                }
-                tokio::select! {
-                    () = close_clone.cancelled() => return,
-                    () = session_cancel.cancelled() => return,
-                    () = tokio::time::sleep(backoff) => {}
-                }
-                backoff = (backoff * 2).min(MAX_BACKOFF);
+            let participant = &local_participant;
+            let published = publish_with_retries(
+                &name,
+                || participant.publish_data_track(name.clone()),
+                &close_clone,
+                &session_cancel,
+                &handles_exhausted,
+            )
+            .await;
+            if let Some(published) = published {
+                track_clone.set(published).ok();
+                debug!("data track {name} published");
             }
         });
 
@@ -361,5 +411,59 @@ mod tests {
         ] {
             assert_eq!(failures_until_give_up(kind), expected, "{kind:?}");
         }
+    }
+
+    #[tokio::test]
+    async fn limit_reached_requests_session_reset() {
+        let exhausted = CancellationToken::new();
+        let published: Option<()> = publish_with_retries(
+            "data-ch-1",
+            || async { Err(PublishError::LimitReached) },
+            &CancellationToken::new(),
+            &CancellationToken::new(),
+            &exhausted,
+        )
+        .await;
+        assert!(published.is_none());
+        assert!(exhausted.is_cancelled());
+    }
+
+    #[tokio::test]
+    async fn handle_reset_waits_for_exhaustion() {
+        let exhausted = CancellationToken::new();
+        let reset = wait_for_handle_reset(&exhausted, Instant::now());
+        tokio::pin!(reset);
+        assert!(
+            tokio::time::timeout(Duration::from_millis(50), &mut reset)
+                .await
+                .is_err()
+        );
+
+        exhausted.cancel();
+        assert!(
+            tokio::time::timeout(Duration::from_secs(5), reset)
+                .await
+                .is_ok()
+        );
+    }
+
+    #[tokio::test]
+    async fn handle_reset_waits_until_not_before() {
+        let exhausted = CancellationToken::new();
+        exhausted.cancel();
+
+        let early = wait_for_handle_reset(&exhausted, Instant::now() + Duration::from_secs(3600));
+        assert!(
+            tokio::time::timeout(Duration::from_millis(50), early)
+                .await
+                .is_err()
+        );
+
+        let due = wait_for_handle_reset(&exhausted, Instant::now());
+        assert!(
+            tokio::time::timeout(Duration::from_secs(5), due)
+                .await
+                .is_ok()
+        );
     }
 }
