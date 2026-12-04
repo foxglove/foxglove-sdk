@@ -67,7 +67,8 @@ impl std::fmt::Display for ChannelId {
 
 /// A channel for messages that implement [`Encode`].
 ///
-/// Channels are immutable, returned as `Arc<Channel>` and can be shared between threads.
+/// Channels are immutable and can be shared between threads. Clones are cheap and share the
+/// underlying channel.
 #[derive(Debug)]
 pub struct Channel<T: Encode> {
     inner: Arc<RawChannel>,
