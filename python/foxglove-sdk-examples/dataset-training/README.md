@@ -15,6 +15,16 @@ uv run main.py --dataset-id ds_123 --version 7 --framework torch
 uv run main.py --dataset-id ds_123 --version 7 --framework ray
 ```
 
+To filter episodes server-side by custom properties before downloading MCAP data
+(alongside the `topics` filter in `read_dataset`), pass `--properties-query`:
+
+```sh
+uv run main.py --dataset-id ds_123 --version 7 --framework torch \
+  --properties-query "quality:approved object_class:bicycle"
+uv run main.py --dataset-id ds_123 --version 7 --framework ray \
+  --properties-query "quality:approved object_class:bicycle"
+```
+
 The default `--source foxglove` downloads through Foxglove. To read original MCAP
 objects from customer-managed indexed storage, use `--source object_storage` with either
 framework:

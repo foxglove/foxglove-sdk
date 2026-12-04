@@ -476,3 +476,107 @@ def test_committed_dataset_streams_pinned_episode_after_edits(
         "properties": range(257),
     }[edit]
     assert latest_values == list(expected_latest)
+
+
+def test_real_client_forwards_properties_query_before_downloading(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import requests
+
+    from .datasets_helpers import START, mcap_bytes
+
+    stamp = "2026-01-01T00:00:00Z"
+    stream_calls: list[dict[str, Any]] = []
+    episode_params: list[dict[str, Any]] = []
+    mcap_data = mcap_bytes([("/camera", 0, {"value": 42})])
+
+    def request(
+        session: requests.Session, method: str, url: str, **kwargs: Any
+    ) -> requests.Response:
+        response = requests.Response()
+        response.status_code = 200
+        response.url = url
+        if url == "https://signed.example/matched":
+            response.raw = io.BytesIO(mcap_data)
+            return response
+        payload: dict[str, Any]
+        if url.endswith("/episodes"):
+            params = dict(kwargs["params"])
+            episode_params.append(params)
+            if params.get("propertiesQuery") == "object_class:bicycle":
+                episodes = [
+                    {
+                        "addedAt": stamp,
+                        "addedInVersion": 7,
+                        "episode": {
+                            "version": 2,
+                            "latestVersion": 2,
+                            "id": "ep_bike",
+                            "projectId": "project",
+                            "startTime": stamp,
+                            "endTime": stamp,
+                            "createdAt": stamp,
+                        },
+                    }
+                ]
+            else:
+                episodes = [
+                    {
+                        "addedAt": stamp,
+                        "addedInVersion": 7,
+                        "episode": {
+                            "version": 2,
+                            "latestVersion": 2,
+                            "id": ep_id,
+                            "projectId": "project",
+                            "startTime": stamp,
+                            "endTime": stamp,
+                            "createdAt": stamp,
+                        },
+                    }
+                    for ep_id in ("ep_bike", "ep_car")
+                ]
+            payload = {"episodes": episodes}
+        elif url.endswith("/data/stream"):
+            stream_calls.append(kwargs["json"])
+            payload = {"link": "https://signed.example/matched"}
+        else:
+            assert url.endswith("/datasets/dataset/versions/7")
+            payload = {
+                "versionNumber": 7,
+                "committedAt": stamp,
+                "createdAt": stamp,
+                "episodeCount": 2,
+                "addedEpisodeCount": 2,
+                "removedEpisodeCount": 0,
+                "changedEpisodeCount": 0,
+            }
+        response._content = json.dumps(payload).encode()
+        return response
+
+    monkeypatch.setattr(requests.Session, "request", request)
+    make_client = lambda: client_module.Client(token="test")  # noqa: E731
+
+    unfiltered = _plan("dataset", 7, ["/camera"], make_client)
+    assert [ep.id for ep in unfiltered.episodes] == ["ep_bike", "ep_car"]
+    assert "propertiesQuery" not in episode_params[0]
+
+    filtered = _plan(
+        "dataset",
+        7,
+        ["/camera"],
+        make_client,
+        properties_query="object_class:bicycle",
+    )
+    assert [ep.id for ep in filtered.episodes] == ["ep_bike"]
+    assert episode_params[1]["propertiesQuery"] == "object_class:bicycle"
+    assert stream_calls == []
+
+    def samples(reader: EpisodeReader) -> Iterator[dict[str, Any]]:
+        assert reader.start_time == START
+        for _, _, _, decoded in reader.iter_messages():
+            yield decoded
+
+    assert list(filtered.read(filtered.episodes, samples)) == [{"value": 42}]
+    assert [call["episodeId"] for call in stream_calls] == ["ep_bike"]
+    assert [call["topics"] for call in stream_calls] == [["/camera"]]

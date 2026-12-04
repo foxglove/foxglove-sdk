@@ -123,6 +123,7 @@ def read_dataset(
     split_config: DatasetSplit | None = None,
     split: SplitName | None = None,
     include_properties: bool = False,
+    properties_query: str | None = None,
     client_factory: ClientFactory | None = None,
     object_store_factory: ObjectStoreFactory | None = None,
     rank: int | None = None,
@@ -166,6 +167,10 @@ def read_dataset(
     :param include_properties: Optional. ``True`` fetches each episode's
         properties from its pinned version for ``EpisodeReader.properties``. They
         are not fetched by default.
+    :param properties_query: Optional. Server-side episode filter of
+        space-separated ``key:value`` custom property terms. Evaluated during
+        planning so only matching episodes are downloaded. Episodes that match
+        every term are included. Works with or without ``include_properties``.
     :param client_factory: Optional. Callable that returns the API client, for
         custom authentication or endpoints. The default client reads
         ``FOXGLOVE_API_TOKEN`` from the environment. With
@@ -202,7 +207,8 @@ def read_dataset(
         ``shuffle=True`` when supplied. If omitted or ``None``, shuffling uses seed
         zero.
     :returns: An iterable dataset of the samples that ``read_episode`` yields.
-    :raises TypeError: If ``shuffle`` is not a bool or ``seed`` is not an integer.
+    :raises TypeError: If ``shuffle`` is not a bool, ``seed`` is not an integer,
+        or ``properties_query`` is not a string.
     :raises ValueError: If an argument is invalid, ``FOXGLOVE_API_TOKEN`` is not
         set and no ``client_factory`` is given, the version contains missing
         recordings, ``split_config.groups`` does not cover exactly the version's
@@ -252,6 +258,7 @@ def read_dataset(
             split_config=split_config,
             split=split,
             include_properties=include_properties,
+            properties_query=properties_query,
         ),
         read_episode,
         resolved_rank,

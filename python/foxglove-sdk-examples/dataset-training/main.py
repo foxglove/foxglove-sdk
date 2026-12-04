@@ -29,7 +29,10 @@ def read_episode(episode: EpisodeReader) -> Iterator[dict[str, np.ndarray]]:
 
 
 def run_torch(
-    dataset_id: str, version: int, source: Literal["foxglove", "object_storage"]
+    dataset_id: str,
+    version: int,
+    source: Literal["foxglove", "object_storage"],
+    properties_query: str | None = None,
 ) -> None:
     """Load batches directly with PyTorch."""
     from foxglove.datasets.torch import read_dataset
@@ -42,6 +45,7 @@ def run_torch(
         read_episode=read_episode,
         source=source,
         include_properties=True,
+        properties_query=properties_query,
     )
     loader = DataLoader(
         dataset,
@@ -55,7 +59,10 @@ def run_torch(
 
 
 def run_ray(
-    dataset_id: str, version: int, source: Literal["foxglove", "object_storage"]
+    dataset_id: str,
+    version: int,
+    source: Literal["foxglove", "object_storage"],
+    properties_query: str | None = None,
 ) -> None:
     """Load with Ray and consume batches as PyTorch tensors."""
     import ray
@@ -70,6 +77,7 @@ def run_ray(
             read_episode=read_episode,
             source=source,
             include_properties=True,
+            properties_query=properties_query,
             concurrency=2,
         )
         for batch in dataset.iter_torch_batches(batch_size=32, device="cpu"):
@@ -87,11 +95,16 @@ def main() -> None:
     parser.add_argument(
         "--source", choices=["foxglove", "object_storage"], default="foxglove"
     )
+    parser.add_argument(
+        "--properties-query",
+        default=None,
+        help="Server-side episode filter of space-separated key:value custom property terms.",
+    )
     args = parser.parse_args()
     if args.framework == "torch":
-        run_torch(args.dataset_id, args.version, args.source)
+        run_torch(args.dataset_id, args.version, args.source, args.properties_query)
     else:
-        run_ray(args.dataset_id, args.version, args.source)
+        run_ray(args.dataset_id, args.version, args.source, args.properties_query)
 
 
 if __name__ == "__main__":

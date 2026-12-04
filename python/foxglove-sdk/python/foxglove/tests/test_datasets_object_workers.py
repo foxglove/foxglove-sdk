@@ -53,6 +53,7 @@ class ObjectClient(Client):
         dataset_id: str,
         version_number: int,
         limit: int,
+        properties_query: str | None = None,
         include_recordings: bool = False,
         include_properties: bool = False,
     ) -> Any:

@@ -29,10 +29,18 @@ class SplitClient(Client):
         for entry in self.entries:
             entry["episode"].setdefault("recordings", [{"id": entry["episode"]["id"]}])
         self.includes: list[bool] = []
+        self.properties_queries: list[str | None] = []
 
     def get_dataset_version_episodes(self, **kwargs: Any) -> Any:
         self.includes.append(kwargs["include_recordings"])
-        return SplitPage(self.entries)
+        query = kwargs.get("properties_query")
+        self.properties_queries.append(query)
+        entries = self.entries
+        if query == "label:left":
+            entries = [e for e in self.entries if e["episode"]["id"] == "a"]
+        elif query == "label:missing":
+            entries = []
+        return SplitPage(entries)
 
 
 def plan(client: Any, split: Any = None, name: Any = None, **kwargs: Any) -> _Plan:
@@ -425,3 +433,55 @@ def test_adapters_select_same_pool_and_read_pinned_episode_versions(
             torch_rows.extend(dataset)
         assert {row["id"] for row in torch_rows} == expected
         assert len(torch_rows) == len(expected)
+
+
+def test_properties_query_filters_splits_and_inspect_splits() -> None:
+    client = SplitClient()
+    split = DatasetSplit(train=0.5, validation=0.25, test=0.25, seed=8)
+    summaries = inspect_splits(
+        "dataset",
+        version=7,
+        split_config=split,
+        properties_query="label:left",
+        client_factory=lambda: client,
+    )
+    assert client.properties_queries == ["label:left"]
+    assert sum(summary.episode_count for summary in summaries.values()) == 1
+    assert sum(summary.group_count for summary in summaries.values()) == 1
+
+    matched: set[str] = set()
+    for name in ("train", "validation", "test"):
+        result = plan(client, split, name, properties_query="label:left")
+        assert len(result.episodes) == summaries[name].episode_count
+        matched.update(ep.id for ep in result.episodes)
+    assert matched == {"a"}
+
+    empty_summaries = inspect_splits(
+        "dataset",
+        version=7,
+        split_config=split,
+        properties_query="label:missing",
+        client_factory=lambda: client,
+    )
+    assert empty_summaries == {
+        "train": SplitSummary(group_count=0, episode_count=0),
+        "validation": SplitSummary(group_count=0, episode_count=0),
+        "test": SplitSummary(group_count=0, episode_count=0),
+    }
+
+    with pytest.raises(TypeError, match="properties_query must be a string"):
+        inspect_splits(
+            "dataset",
+            version=7,
+            split_config=split,
+            properties_query=123,  # type: ignore[arg-type]
+            client_factory=lambda: client,
+        )
+    with pytest.raises(ValueError, match="properties_query must be nonempty"):
+        inspect_splits(
+            "dataset",
+            version=7,
+            split_config=split,
+            properties_query="  ",
+            client_factory=lambda: client,
+        )

@@ -265,3 +265,88 @@ def test_ray_accepts_read_only_sample_mappings() -> None:
     )
     assert rows == [{"id": "a"}]
     assert isinstance(rows[0], dict)
+
+
+def test_native_ray_properties_query_filters_episodes_before_downloading() -> None:
+    from foxglove.datasets.ray import read_dataset
+
+    dataset = read_dataset(
+        "dataset",
+        version=7,
+        topics=["/camera"],
+        read_episode=sample_with_properties,
+        client_factory=Client,
+        include_properties=True,
+        properties_query="label:right tags:night",
+    )
+    assert dataset.take_all() == [{"id": "c", "label": "right", "weight": 0.0}]
+
+
+def test_ray_properties_query_skips_nonmatching_downloads_and_handles_empty() -> None:
+    from foxglove.datasets.ray import _Datasource
+
+    def first_sample(episode: EpisodeReader) -> Iterator[dict[str, Any]]:
+        yield {"id": next(episode.iter_messages())[3]}
+
+    client = Client()
+    source = _Datasource(
+        _plan(
+            "dataset",
+            7,
+            ["/camera"],
+            lambda: client,
+            properties_query="label:left",
+        ),
+        first_sample,
+    )
+    assert client.properties_queries == ["label:left"]
+    rows = [
+        row
+        for task in source.get_read_tasks(2)
+        for block in task()
+        for row in block.to_pylist()
+    ]
+    assert rows == [{"id": "a"}]
+    assert client.calls == [("a", ["/camera"])]
+
+    empty_client = Client()
+    empty_source = _Datasource(
+        _plan(
+            "dataset",
+            7,
+            ["/camera"],
+            lambda: empty_client,
+            properties_query="label:missing",
+        ),
+        first_sample,
+    )
+    assert empty_source.get_read_tasks(2) == []
+    assert empty_client.calls == []
+
+
+@pytest.mark.parametrize(
+    "query, error, message",
+    [
+        (123, TypeError, "properties_query must be a string"),
+        ("", ValueError, "properties_query must be nonempty"),
+        ("   ", ValueError, "properties_query must be nonempty"),
+    ],
+)
+def test_ray_invalid_properties_query_fails_before_client_factory(
+    query: Any, error: type[Exception], message: str
+) -> None:
+    from unittest.mock import MagicMock
+
+    from foxglove.datasets.ray import read_dataset
+
+    factory = MagicMock()
+    with pytest.raises(error, match=message):
+        read_dataset(
+            "dataset",
+            version=7,
+            topics=["/camera"],
+            read_episode=sample_with_properties,
+            client_factory=factory,
+            properties_query=query,
+        )
+    factory.assert_not_called()

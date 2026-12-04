@@ -45,6 +45,7 @@ class _Client(Protocol):
         dataset_id: str,
         version_number: int,
         limit: int,
+        properties_query: str | None = None,
         include_recordings: bool = False,
         include_properties: bool = False,
     ) -> _Page: ...
@@ -301,6 +302,15 @@ class _Plan:
                     reader._close()
 
 
+def _validate_properties_query(properties_query: str | None) -> None:
+    if properties_query is None:
+        return
+    if not isinstance(properties_query, str):
+        raise TypeError("properties_query must be a string")
+    if not properties_query.strip():
+        raise ValueError("properties_query must be nonempty")
+
+
 def _plan(
     dataset_id: str,
     version: int,
@@ -312,6 +322,7 @@ def _plan(
     split_config: DatasetSplit | None = None,
     split: SplitName | None = None,
     include_properties: bool = False,
+    properties_query: str | None = None,
 ) -> _Plan:
     if (split_config is None) != (split is None):
         raise ValueError("split_config and split must be provided together")
@@ -327,6 +338,7 @@ def _plan(
         raise ValueError("dataset_id must be nonempty")
     if version < 1:
         raise ValueError("version must be a positive integer")
+    _validate_properties_query(properties_query)
     selected_topics = tuple(dict.fromkeys(topics))
     # An empty topic list would read every topic.
     if isinstance(topics, str) or not selected_topics:
@@ -347,6 +359,7 @@ def _plan(
         make_client,
         include_recordings=make_store is not None or split_config is not None,
         include_properties=include_properties,
+        properties_query=properties_query,
     ):
         if split_config is not None:
             recordings[episode["id"]] = _recording_ids(episode)
@@ -391,22 +404,34 @@ def _version_episodes(
     *,
     include_recordings: bool,
     include_properties: bool = False,
+    properties_query: str | None = None,
 ) -> Iterator[Mapping[str, Any]]:
     if not dataset_id:
         raise ValueError("dataset_id must be nonempty")
     if version < 1:
         raise ValueError("version must be a positive integer")
+    _validate_properties_query(properties_query)
     client = client_factory()
     info = client.get_dataset_version(dataset_id=dataset_id, version_number=version)
     if info.get("has_missing_recordings", False):
         raise ValueError("Dataset version contains missing recordings")
-    page = client.get_dataset_version_episodes(
-        dataset_id=dataset_id,
-        version_number=version,
-        limit=_EPISODE_PAGE_SIZE,
-        include_recordings=include_recordings,
-        include_properties=include_properties,
-    )
+    if properties_query is not None:
+        page = client.get_dataset_version_episodes(
+            dataset_id=dataset_id,
+            version_number=version,
+            limit=_EPISODE_PAGE_SIZE,
+            properties_query=properties_query,
+            include_recordings=include_recordings,
+            include_properties=include_properties,
+        )
+    else:
+        page = client.get_dataset_version_episodes(
+            dataset_id=dataset_id,
+            version_number=version,
+            limit=_EPISODE_PAGE_SIZE,
+            include_recordings=include_recordings,
+            include_properties=include_properties,
+        )
     for entry in page.auto_paging_iter():
         episode = entry["episode"]
         if "version" not in episode:
@@ -439,6 +464,7 @@ def inspect_splits(
     *,
     version: int,
     split_config: DatasetSplit,
+    properties_query: str | None = None,
     client_factory: ClientFactory | None = None,
 ) -> dict[SplitName, SplitSummary]:
     """Inspect train, validation, and test sizes using episode metadata only.
@@ -452,11 +478,15 @@ def inspect_splits(
     :param version: Required. Number of the dataset version to inspect: a
         committed version or the dataset's draft.
     :param split_config: Required. Split configuration to inspect.
+    :param properties_query: Optional. Server-side episode filter of
+        space-separated ``key:value`` custom property terms. Only episodes
+        matching every term are included.
     :param client_factory: Optional. Callable that returns the API client, for
         custom authentication or endpoints, as with ``read_dataset``. The default
         client uses ``FOXGLOVE_API_TOKEN``.
     :returns: The :class:`~foxglove.datasets.SplitSummary` of each split, keyed by
         ``"train"``, ``"validation"``, and ``"test"``.
+    :raises TypeError: If ``properties_query`` is not a string.
     :raises ValueError: If an argument is invalid, ``FOXGLOVE_API_TOKEN`` is not
         set and no ``client_factory`` is given, the version contains missing
         recordings, an episode has no recording IDs, or ``split_config.groups``
@@ -473,11 +503,16 @@ def inspect_splits(
     """
     if not isinstance(split_config, DatasetSplit):
         raise ValueError("split_config must be a DatasetSplit")
+    _validate_properties_query(properties_query)
     make_client = client_factory if client_factory is not None else _make_client
     recordings = {
         episode["id"]: _recording_ids(episode)
         for episode in _version_episodes(
-            dataset_id, version, make_client, include_recordings=True
+            dataset_id,
+            version,
+            make_client,
+            include_recordings=True,
+            properties_query=properties_query,
         )
     }
     return {

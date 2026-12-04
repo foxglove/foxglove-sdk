@@ -135,6 +135,7 @@ def read_dataset(
     split_config: DatasetSplit | None = None,
     split: SplitName | None = None,
     include_properties: bool = False,
+    properties_query: str | None = None,
     client_factory: ClientFactory | None = None,
     object_store_factory: ObjectStoreFactory | None = None,
     concurrency: int | None = None,
@@ -175,6 +176,10 @@ def read_dataset(
     :param include_properties: Optional. ``True`` fetches each episode's
         properties from its pinned version for ``EpisodeReader.properties``. They
         are not fetched by default.
+    :param properties_query: Optional. Server-side episode filter of
+        space-separated ``key:value`` custom property terms. Evaluated during
+        planning so only matching episodes are downloaded. Episodes that match
+        every term are included. Works with or without ``include_properties``.
     :param client_factory: Optional. Callable that returns the API client,
         overriding API authentication or endpoints. The default client uses
         ``FOXGLOVE_API_TOKEN``. For object storage the API client factory is only
@@ -191,6 +196,7 @@ def read_dataset(
         ``DataContext.target_max_block_size``. Ray can combine blocks and buffer
         multiple episodes before delivering output. Setting
         ``target_max_block_size`` to ``None`` allows an entire task to be buffered.
+    :raises TypeError: If ``properties_query`` is not a string.
     :raises ValueError: If an argument is invalid, ``FOXGLOVE_API_TOKEN`` is not
         set and no ``client_factory`` is given, the version contains missing
         recordings, ``split_config.groups`` does not cover exactly the version's
@@ -222,6 +228,7 @@ def read_dataset(
                 split_config=split_config,
                 split=split,
                 include_properties=include_properties,
+                properties_query=properties_query,
             ),
             read_episode,
         ),
