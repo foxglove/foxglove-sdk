@@ -387,6 +387,9 @@ def set_log_level(level: int | str = "INFO") -> None:
 
     If FOXGLOVE_LOG_LEVEL is set, that's used instead of the passed level.
 
+    Only errors are logged from the bundled WebRTC library (target "libwebrtc"), unless
+    FOXGLOVE_LOG_LEVEL sets a level for that target, e.g. "info,libwebrtc=warn".
+
     This function should be called before other Foxglove initialization to capture output from all
     components. Calling this after starting a sink (e.g. server, gateway, or mcap) will
     have no effect. Only the first call to this function will have an effect. Thread-safe.
