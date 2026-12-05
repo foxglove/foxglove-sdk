@@ -45,6 +45,7 @@ class _Client(Protocol):
         dataset_id: str,
         version_number: int,
         limit: int,
+        properties_query: str | None = None,
         include_recordings: bool = False,
         include_properties: bool = False,
     ) -> _Page: ...
@@ -301,6 +302,15 @@ class _Plan:
                     reader._close()
 
 
+def _validate_properties_query(properties_query: str | None) -> None:
+    if properties_query is None:
+        return
+    if not isinstance(properties_query, str):
+        raise TypeError("properties_query must be a string")
+    if not properties_query.strip():
+        raise ValueError("properties_query must be nonempty")
+
+
 def _plan(
     dataset_id: str,
     version: int,
@@ -312,6 +322,7 @@ def _plan(
     split_config: DatasetSplit | None = None,
     split: SplitName | None = None,
     include_properties: bool = False,
+    properties_query: str | None = None,
 ) -> _Plan:
     if (split_config is None) != (split is None):
         raise ValueError("split_config and split must be provided together")
@@ -327,6 +338,7 @@ def _plan(
         raise ValueError("dataset_id must be nonempty")
     if version < 1:
         raise ValueError("version must be a positive integer")
+    _validate_properties_query(properties_query)
     selected_topics = tuple(dict.fromkeys(topics))
     # An empty topic list would read every topic.
     if isinstance(topics, str) or not selected_topics:
@@ -339,16 +351,29 @@ def _plan(
             if object_store_factory is not None
             else _CloudObjectStore
         )
+    client = _open_version(dataset_id, version, make_client)
+    selected: set[str] | None = None
     episodes = []
     recordings: dict[str, tuple[str, ...]] = {}
-    for episode in _version_episodes(
+    if split_config is not None and split is not None and properties_query is not None:
+        # Partition the full version first so split membership stays consistent
+        # across queries and custom split_config.groups cover the full version.
+        for episode in _fetch_version_episodes(
+            client, dataset_id, version, include_recordings=True
+        ):
+            recordings[episode["id"]] = _recording_ids(episode)
+        selected = split_config._select(recordings, split)
+    for episode in _fetch_version_episodes(
+        client,
         dataset_id,
         version,
-        make_client,
-        include_recordings=make_store is not None or split_config is not None,
+        include_recordings=(
+            make_store is not None or (split_config is not None and selected is None)
+        ),
         include_properties=include_properties,
+        properties_query=properties_query,
     ):
-        if split_config is not None:
+        if split_config is not None and selected is None:
             recordings[episode["id"]] = _recording_ids(episode)
         episodes.append(
             _Episode(
@@ -372,7 +397,8 @@ def _plan(
     # Make rank/worker partitioning independent of pagination order and sort ties.
     episodes.sort(key=lambda episode: episode.id)
     if split_config is not None and split is not None:
-        selected = split_config._select(recordings, split)
+        if selected is None:
+            selected = split_config._select(recordings, split)
         episodes = [episode for episode in episodes if episode.id in selected]
     return _Plan(
         dataset_id,
@@ -384,14 +410,11 @@ def _plan(
     )
 
 
-def _version_episodes(
+def _open_version(
     dataset_id: str,
     version: int,
     client_factory: ClientFactory,
-    *,
-    include_recordings: bool,
-    include_properties: bool = False,
-) -> Iterator[Mapping[str, Any]]:
+) -> _Client:
     if not dataset_id:
         raise ValueError("dataset_id must be nonempty")
     if version < 1:
@@ -400,13 +423,36 @@ def _version_episodes(
     info = client.get_dataset_version(dataset_id=dataset_id, version_number=version)
     if info.get("has_missing_recordings", False):
         raise ValueError("Dataset version contains missing recordings")
-    page = client.get_dataset_version_episodes(
-        dataset_id=dataset_id,
-        version_number=version,
-        limit=_EPISODE_PAGE_SIZE,
-        include_recordings=include_recordings,
-        include_properties=include_properties,
-    )
+    return client
+
+
+def _fetch_version_episodes(
+    client: _Client,
+    dataset_id: str,
+    version: int,
+    *,
+    include_recordings: bool,
+    include_properties: bool = False,
+    properties_query: str | None = None,
+) -> Iterator[Mapping[str, Any]]:
+    _validate_properties_query(properties_query)
+    if properties_query is not None:
+        page = client.get_dataset_version_episodes(
+            dataset_id=dataset_id,
+            version_number=version,
+            limit=_EPISODE_PAGE_SIZE,
+            properties_query=properties_query,
+            include_recordings=include_recordings,
+            include_properties=include_properties,
+        )
+    else:
+        page = client.get_dataset_version_episodes(
+            dataset_id=dataset_id,
+            version_number=version,
+            limit=_EPISODE_PAGE_SIZE,
+            include_recordings=include_recordings,
+            include_properties=include_properties,
+        )
     for entry in page.auto_paging_iter():
         episode = entry["episode"]
         if "version" not in episode:
@@ -439,6 +485,7 @@ def inspect_splits(
     *,
     version: int,
     split_config: DatasetSplit,
+    properties_query: str | None = None,
     client_factory: ClientFactory | None = None,
 ) -> dict[SplitName, SplitSummary]:
     """Inspect train, validation, and test sizes using episode metadata only.
@@ -452,11 +499,17 @@ def inspect_splits(
     :param version: Required. Number of the dataset version to inspect: a
         committed version or the dataset's draft.
     :param split_config: Required. Split configuration to inspect.
+    :param properties_query: Optional. Server-side episode filter of
+        space-separated ``key:value`` custom property terms. Split membership
+        is computed over the full dataset version before intersecting with
+        the matching episodes, so counts reflect the filtered pool without
+        changing which split a recording group belongs to.
     :param client_factory: Optional. Callable that returns the API client, for
         custom authentication or endpoints, as with ``read_dataset``. The default
         client uses ``FOXGLOVE_API_TOKEN``.
     :returns: The :class:`~foxglove.datasets.SplitSummary` of each split, keyed by
         ``"train"``, ``"validation"``, and ``"test"``.
+    :raises TypeError: If ``properties_query`` is not a string.
     :raises ValueError: If an argument is invalid, ``FOXGLOVE_API_TOKEN`` is not
         set and no ``client_factory`` is given, the version contains missing
         recordings, an episode has no recording IDs, or ``split_config.groups``
@@ -473,20 +526,46 @@ def inspect_splits(
     """
     if not isinstance(split_config, DatasetSplit):
         raise ValueError("split_config must be a DatasetSplit")
+    _validate_properties_query(properties_query)
     make_client = client_factory if client_factory is not None else _make_client
+    client = _open_version(dataset_id, version, make_client)
     recordings = {
         episode["id"]: _recording_ids(episode)
-        for episode in _version_episodes(
-            dataset_id, version, make_client, include_recordings=True
+        for episode in _fetch_version_episodes(
+            client, dataset_id, version, include_recordings=True
         )
     }
-    return {
-        name: SplitSummary(
-            group_count=len(groups),
-            episode_count=sum(len(episodes) for episodes in groups.values()),
+    partitions = split_config._partition(recordings)
+    if properties_query is None:
+        return {
+            name: SplitSummary(
+                group_count=len(groups),
+                episode_count=sum(len(episodes) for episodes in groups.values()),
+            )
+            for name, groups in partitions.items()
+        }
+    matched = {
+        episode["id"]
+        for episode in _fetch_version_episodes(
+            client,
+            dataset_id,
+            version,
+            include_recordings=False,
+            properties_query=properties_query,
         )
-        for name, groups in split_config._partition(recordings).items()
     }
+    summaries: dict[SplitName, SplitSummary] = {}
+    for name, groups in partitions.items():
+        filtered_groups = [
+            filtered
+            for episodes in groups.values()
+            if (filtered := [ep_id for ep_id in episodes if ep_id in matched])
+        ]
+        summaries[name] = SplitSummary(
+            group_count=len(filtered_groups),
+            episode_count=sum(len(episodes) for episodes in filtered_groups),
+        )
+    return summaries
 
 
 def _locations(

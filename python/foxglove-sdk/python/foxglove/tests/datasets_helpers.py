@@ -29,14 +29,40 @@ class JsonDecoder(DecoderFactory):
         return json.loads if message_encoding == "json" else None
 
 
+def _matches_properties_query(
+    properties: dict[str, Any], properties_query: str | None
+) -> bool:
+    if properties_query is None:
+        return True
+    for term in properties_query.split():
+        key, sep, expected = term.partition(":")
+        if not sep or key not in properties:
+            return False
+        value = properties[key]
+        if isinstance(value, list):
+            if expected not in [str(item) for item in value]:
+                return False
+        elif str(value) != expected:
+            return False
+    return True
+
+
 class Page:
-    def __init__(self, include_properties: bool = False) -> None:
+    def __init__(
+        self,
+        include_properties: bool = False,
+        properties_query: str | None = None,
+    ) -> None:
         self.include_properties = include_properties
+        self.properties_query = properties_query
 
     def auto_paging_iter(self) -> Iterator[dict[str, Any]]:
         # Deliberately non-sorted, spanning more than one yielded batch.
         for ids in (("c", "a"), ("d", "b")):
             for episode_id in ids:
+                properties = EPISODE_PROPERTIES.get(episode_id, {})
+                if not _matches_properties_query(properties, self.properties_query):
+                    continue
                 episode: dict[str, Any] = {
                     "version": 2,
                     "id": episode_id,
@@ -44,7 +70,7 @@ class Page:
                     "end_time": datetime(2026, 1, 2, tzinfo=timezone.utc),
                 }
                 if self.include_properties and episode_id in EPISODE_PROPERTIES:
-                    episode["properties"] = EPISODE_PROPERTIES[episode_id]
+                    episode["properties"] = properties
                 yield {"has_missing_recordings": False, "episode": episode}
 
 
@@ -54,6 +80,7 @@ class Client:
         self.closed: list[str] = []
         self.time_ranges: list[tuple[datetime | None, datetime | None]] = []
         self.include_properties: list[bool] = []
+        self.properties_queries: list[str | None] = []
 
     def get_dataset_version(
         self, *, dataset_id: str, version_number: int
@@ -67,12 +94,14 @@ class Client:
         dataset_id: str,
         version_number: int,
         limit: int,
+        properties_query: str | None = None,
         include_recordings: bool = False,
         include_properties: bool = False,
     ) -> Page:
         assert (dataset_id, version_number, limit) == ("dataset", 7, 2000)
         self.include_properties.append(include_properties)
-        return Page(include_properties)
+        self.properties_queries.append(properties_query)
+        return Page(include_properties, properties_query)
 
     def iter_messages(
         self,

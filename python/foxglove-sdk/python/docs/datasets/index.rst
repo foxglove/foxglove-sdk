@@ -55,6 +55,31 @@ load a ``read_episode`` function that is defined in a notebook cell, and iterati
 on macOS and Windows, and ``forkserver`` on Linux in Python 3.14 and later. Define the function in
 a module and import it, or keep ``num_workers=0``.
 
+Filtering episodes and topics
+-----------------------------
+
+Pass ``properties_query`` to :py:func:`foxglove.datasets.torch.read_dataset` or
+:py:func:`foxglove.datasets.ray.read_dataset` to filter episodes on the server by custom
+properties before downloading any MCAP data, alongside ``topics`` to stream only the topics
+your model needs:
+
+.. code-block:: python
+
+   from foxglove.datasets.torch import read_dataset
+   from foxglove.datasets.video import decode_h264
+
+   ds = read_dataset(
+       "dset_123",
+       version=2,
+       topics=["/camera/front"],
+       properties_query="weather:rain object_class:bicycle",
+       read_episode=decode_h264,
+   )
+
+``properties_query`` takes space-separated ``key:value`` terms and returns episodes matching
+every term. Use the same argument with :py:func:`foxglove.datasets.ray.read_dataset` and
+:py:func:`foxglove.datasets.inspect_splits`.
+
 Install
 -------
 
