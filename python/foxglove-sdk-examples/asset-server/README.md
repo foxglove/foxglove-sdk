@@ -31,4 +31,4 @@ FOXGLOVE_DEVICE_TOKEN=your-token-here uv run python main.py
 
 For more details, including how to source a URDF from something other than the
 `/robot_description` parameter, see the Foxglove documentation for
-[URDF custom layers and `package://` asset resolution](https://docs.foxglove.dev/docs/visualization/panels/3d#urdf-custom-layer).
+[URDF custom layers and `package://` asset resolution](https://foxglove.dev/docs/visualization/panels/3d#urdf-custom-layer).

@@ -338,7 +338,7 @@ struct WebSocketServerOptions {
 /// After your server is started, you can open the Foxglove app to visualize your data. See
 /// [Connecting to data].
 ///
-/// [Connecting to data]: https://docs.foxglove.dev/docs/connecting-to-data/introduction
+/// [Connecting to data]: https://foxglove.dev/docs/visualization/connecting
 ///
 /// @note WebSocketServer is fully thread-safe, but WebSocketServerCallbacks may be invoked
 /// concurrently from multiple threads, so you will need to use synchronization in your callbacks.

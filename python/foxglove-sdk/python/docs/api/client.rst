@@ -16,7 +16,7 @@ Pass timezone-aware ``datetime`` values for time arguments. The client converts 
 keys. Values that the client passes through unchanged, such as ``creation_context`` and a
 recording's ``location``, keep the API's field names.
 
-The REST API that these methods call is documented at https://docs.foxglove.dev/api.
+The REST API that these methods call is documented at https://foxglove.dev/docs/api.
 
 The examples on this page use the ``client`` that the first example creates.
 

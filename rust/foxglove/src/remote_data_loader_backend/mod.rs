@@ -34,7 +34,7 @@
 //! };
 //! ```
 //!
-//! [remote data loader]: https://docs.foxglove.dev/docs/visualization/connecting/remote-data-loader
+//! [remote data loader]: https://foxglove.dev/docs/visualization/connecting/cloud-data/remote-data-loader
 
 mod manifest;
 

@@ -101,7 +101,7 @@ class ExampleListener(ServerListener):
         """
         This handler demonstrates receiving messages from the client.
         You can send messages from Foxglove app in the publish panel:
-        https://docs.foxglove.dev/docs/visualization/panels/publish
+        https://foxglove.dev/docs/visualization/panels/publish
         """
         logging.info(f"Message from client {client.id} on channel {client_channel_id}")
         logging.info(f"Data: {data!r}")

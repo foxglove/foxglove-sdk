@@ -84,7 +84,7 @@ as URDFs for live visualization. The asset handler is a :py:class:`Callable` tha
 for a given URI, or None if it doesn't exist.
 
 Foxglove assets will be requested with the `package://` scheme.
-See https://docs.foxglove.dev/docs/visualization/panels/3d#resolution-of-urdf-assets-with-package-urls
+See https://foxglove.dev/docs/visualization/panels/3d#resolution-of-urdf-assets-with-package-urls
 
 This handler will be run on a separate thread; a typical implementation will load the asset from
 disk and return its contents.

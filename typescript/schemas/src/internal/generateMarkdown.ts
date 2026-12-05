@@ -11,7 +11,7 @@ export function generateMarkdown(
     `\
 # Foxglove schemas
 
-See [Foxglove Schemas documentation](https://docs.foxglove.dev/docs/visualization/message-schemas/introduction).
+See [Foxglove Schemas documentation](https://foxglove.dev/docs/sdk/schemas).
 
 All schemas are generated from [schemas.ts](/internal/schemas.ts).`,
 

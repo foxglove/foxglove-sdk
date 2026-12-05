@@ -1,6 +1,6 @@
 # Foxglove schemas
 
-See [Foxglove Schemas documentation](https://docs.foxglove.dev/docs/visualization/message-schemas/introduction).
+See [Foxglove Schemas documentation](https://foxglove.dev/docs/sdk/schemas).
 
 All schemas are generated from [schemas.ts](/internal/schemas.ts).
 
@@ -1351,7 +1351,7 @@ Number of bytes between cells within a row in `data`
 <td>
 
 Fields in `data`. `red`, `green`, `blue`, and `alpha` are optional for customizing the grid's color.
-To enable RGB color visualization in the [3D panel](https://docs.foxglove.dev/docs/visualization/panels/3d#rgba-separate-fields-color-mode), include **all four** of these fields in your `fields` array:
+To enable RGB color visualization in the [3D panel](https://foxglove.dev/docs/visualization/panels/3d#rgba-separate-fields-color-mode), include **all four** of these fields in your `fields` array:
 
 - `red` - Red channel value
 - `green` - Green channel value
@@ -3211,7 +3211,7 @@ For each `encoding` value, the `data` field contains image pixel data serialized
   - Pixel brightness is represented as unsigned 8-bit integers.
   - `step` must be greater than or equal to `width`.
 - `mono16` or `16UC1`:
-  - Pixel brightness is represented as 16-bit unsigned little-endian integers. Rendering of these values is controlled in [Image panel color mode settings](https://docs.foxglove.dev/docs/visualization/panels/image#general).
+  - Pixel brightness is represented as 16-bit unsigned little-endian integers. Rendering of these values is controlled in [Image panel color mode settings](https://foxglove.dev/docs/visualization/panels/image#general).
   - `step` must be greater than or equal to `width` * 2.
 
 

@@ -4,7 +4,7 @@
 //! events to local [MCAP] files or a local visualization server that communicates with the Foxglove
 //! app.
 //!
-//! [Foxglove]: https://docs.foxglove.dev/
+//! [Foxglove]: https://foxglove.dev/docs
 //! [MCAP]: https://mcap.dev/
 //!
 //! # Getting started
@@ -17,7 +17,7 @@
 //! ```
 //!
 //! The following sections illustrate how to use the SDK. For a more hands-on walk-through, see
-//! <https://docs.foxglove.dev/docs/sdk/example>.
+//! <https://foxglove.dev/docs/sdk/example>.
 //!
 //! # Recording messages
 //!
@@ -162,7 +162,7 @@
 //! or removing fields will silently break compatibility with previously recorded data. If you need
 //! backwards-compatible schema evolution, maintain an explicit `.proto` file and implement
 //! [`Encode`] manually for your generated types. See
-//! [logging with protobuf schemas](https://docs.foxglove.dev/docs/sdk/logging-messages#logging-with-protobuf-schemas)
+//! [logging with protobuf schemas](https://foxglove.dev/docs/sdk/logging-messages#logging-with-protobuf-schemas)
 //! for an example.
 //!
 //! If you'd like to use JSON encoding for integration with particular tooling, you can enable the
@@ -259,7 +259,7 @@
 //! Note that the server remains running until the process exits, even if the handle is dropped. Use
 //! [`stop`](`WebSocketServerHandle::stop`) to shut down the server explicitly.
 //!
-//! [app-connect]: https://docs.foxglove.dev/docs/connecting-to-data/frameworks/custom#connect
+//! [app-connect]: https://foxglove.dev/docs/getting-started/custom#connect
 //!
 //! ```no_run
 //! # #[cfg(feature = "websocket")]

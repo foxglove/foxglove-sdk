@@ -93,7 +93,7 @@ describe("generatePyclass", () => {
      /// :param field_optional_bool: An optional bool field
      /// :param field_optional_float64: An optional float64 field
      ///
-     /// See https://docs.foxglove.dev/docs/visualization/message-schemas/example-message
+     /// See https://foxglove.dev/docs/sdk/schemas/example-message
      #[pyclass(from_py_object, module = "foxglove.messages")]
      #[derive(Clone)]
      pub(crate) struct ExampleMessage(pub(crate) foxglove::messages::ExampleMessage);
