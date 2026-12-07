@@ -325,7 +325,8 @@ try:
         :param video_encoder: Preferred backend for encoding published video tracks. If not set,
             or set to :py:attr:`~foxglove.remote_access.VideoEncoderBackend.Auto`, the SDK chooses
             (honoring the ``FOXGLOVE_VIDEO_ENCODER`` environment variable). If the requested
-            backend is unavailable, the SDK falls back to another compatible encoder.
+            backend is unavailable, the SDK logs a warning and falls back to another compatible
+            encoder.
         :param point_cloud_compression: A per-channel policy for transparent point-cloud
             compression. When a channel is compressed, it is advertised as
             ``foxglove.CompressedPointCloud`` and each logged point cloud is compressed in a
@@ -386,6 +387,9 @@ def set_log_level(level: int | str = "INFO") -> None:
     Sets the global log level for the Foxglove SDK and initializes logging.
 
     If FOXGLOVE_LOG_LEVEL is set, that's used instead of the passed level.
+
+    Only errors are logged from the bundled WebRTC library (target "libwebrtc"), unless
+    FOXGLOVE_LOG_LEVEL sets a level for that target, e.g. "info,libwebrtc=warn".
 
     This function should be called before other Foxglove initialization to capture output from all
     components. Calling this after starting a sink (e.g. server, gateway, or mcap) will

@@ -21,15 +21,18 @@ enum class LogLevel : uint8_t {
 
 /// @brief Initialize SDK logging with the given severity level.
 ///
-/// The SDK logs informational messages to stderr. Any messages below the given level are not
-/// logged. Note that this does not affect logging of messages to MCAP or Foxglove.
+/// The SDK logs to stderr. Messages from the SDK below the given level are not logged. Messages
+/// from its dependencies are logged at warning level or the given level, whichever is quieter,
+/// except for the bundled WebRTC library (target "libwebrtc"), which logs errors at most. Note that
+/// this does not affect logging of messages to MCAP or Foxglove.
 ///
 /// This function should be called before other Foxglove initialization to capture output from all
 /// components.
 ///
 /// As long as you initialize one logging sink (WebSocket server or MCAP), log level may instead be
-/// configured via a `FOXGLOVE_LOG_LEVEL` environment variable, with one of the values "debug",
-/// "info", "warn", "error", or "off". Default is "info".
+/// configured via a `FOXGLOVE_LOG_LEVEL` environment variable, which takes precedence over the
+/// given level. It accepts the same directives as env_logger's `RUST_LOG`, e.g. "debug" or
+/// "foxglove=debug,libwebrtc=warn". libwebrtc stays at error level unless a directive names it.
 ///
 /// Additionally, you may control whether style characters such as colors are included in log output
 /// via the `FOXGLOVE_LOG_STYLE` environment variable. Valid values are "never", "always", and

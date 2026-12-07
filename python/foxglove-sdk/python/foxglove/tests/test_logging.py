@@ -102,3 +102,12 @@ def test_foxglove_log_level_takes_precedence_over_set_log_level() -> None:
     result = _run_logging_script(START_SERVER_WITH_SET_LOG_LEVEL_SCRIPT, env)
     assert "Started server" not in result.stderr
     assert "Creating tokio runtime" not in result.stderr
+
+
+def test_foxglove_log_level_target_can_be_more_verbose_than_root() -> None:
+    env = os.environ.copy()
+    env["FOXGLOVE_LOG_LEVEL"] = "foxglove::runtime=debug"
+
+    result = _run_logging_script(START_SERVER_SCRIPT, env)
+    assert "Started server" not in result.stderr
+    assert "Creating tokio runtime" in result.stderr

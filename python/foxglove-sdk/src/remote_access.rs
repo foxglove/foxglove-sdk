@@ -294,7 +294,8 @@ impl From<PyRemoteAccessCapability> for Capability {
 /// The preferred backend for encoding published video tracks.
 ///
 /// This is a gateway-wide preference applied to every published video track. If the requested
-/// backend is unavailable on the host, the SDK falls back to another compatible encoder.
+/// backend is unavailable on the host, the SDK logs a warning and falls back to another
+/// compatible encoder.
 /// `Auto` leaves the choice to the SDK (and honors the `FOXGLOVE_VIDEO_ENCODER` environment
 /// variable).
 #[pyclass(
