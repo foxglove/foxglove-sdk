@@ -460,8 +460,8 @@ typedef uint8_t foxglove_reliability;
  * The preferred backend for encoding published video tracks.
  *
  * `Auto` lets the SDK choose, and also defers to the `FOXGLOVE_VIDEO_ENCODER` environment
- * variable when set. If the requested backend is unavailable on the host, the SDK falls back
- * to another compatible encoder.
+ * variable when set. If the requested backend is unavailable on the host, the SDK logs a
+ * warning and falls back to another compatible encoder.
  */
 enum foxglove_video_encoder_backend
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L

@@ -216,7 +216,8 @@ using PointCloudCompressionFn = std::function<PointCloudCompression(const Channe
 /// @brief Preferred backend for encoding published video tracks.
 ///
 /// This preference applies to every video track the gateway publishes. If the requested
-/// backend is unavailable on the host, the SDK falls back to another compatible encoder.
+/// backend is unavailable on the host, the SDK logs a warning and falls back to another
+/// compatible encoder.
 /// @ref VideoEncoderBackend::Auto lets the SDK choose (and honors the `FOXGLOVE_VIDEO_ENCODER`
 /// environment variable); any other value overrides that environment variable.
 enum class VideoEncoderBackend : uint8_t {

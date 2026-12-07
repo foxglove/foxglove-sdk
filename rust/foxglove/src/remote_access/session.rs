@@ -7,7 +7,8 @@ use bytes::Bytes;
 use futures_util::StreamExt;
 use indexmap::IndexSet;
 use libwebrtc::video_source::{RtcVideoSource, native::NativeVideoSource};
-use livekit::options::{TrackPublishOptions, VideoCodec};
+use livekit::options::{TrackPublishOptions, VideoCodec, VideoEncoderBackend};
+use livekit::rtc_engine::lk_runtime::LkRuntime;
 use livekit::{
     ByteStreamReader, Room, StreamByteOptions,
     data_stream::api::StreamError,
@@ -149,6 +150,29 @@ const DEFAULT_VIDEO_CODEC: VideoCodec = if cfg!(target_os = "macos") {
 } else {
     VideoCodec::H264
 };
+
+/// Whether `backend` cannot encode `codec` on this host, in which case libwebrtc falls back to
+/// another encoder.
+fn encoder_backend_unavailable(backend: VideoEncoderBackend, codec: VideoCodec) -> bool {
+    backend != VideoEncoderBackend::Auto
+        && !LkRuntime::instance()
+            .pc_factory()
+            .video_encoder_codecs(backend)
+            .contains(&codec.into())
+}
+
+/// Warns once per process if `backend` cannot encode `codec` on this host.
+fn warn_if_encoder_backend_unavailable(backend: VideoEncoderBackend, codec: VideoCodec) {
+    static WARNED: std::sync::Once = std::sync::Once::new();
+    if !WARNED.is_completed() && encoder_backend_unavailable(backend, codec) {
+        WARNED.call_once(|| {
+            warn!(
+                "video encoder backend {backend:?} cannot encode {codec:?} on this host, \
+                 falling back to another encoder"
+            );
+        });
+    }
+}
 
 /// The operation code for the message framing for protocol v2.
 /// Distinguishes between frames containing JSON messages vs binary messages.
@@ -2756,14 +2780,15 @@ impl RemoteAccessSession {
                 // We observed that nvenc aggressively enforces the target bitrate,
                 // and combined with simulcast results in very low quality video with compression artifacts.
                 let video_codec = session.video_codec_override.unwrap_or(DEFAULT_VIDEO_CODEC);
-                let video_encoder_backend = session.video_encoder;
+                let video_encoder_backend: VideoEncoderBackend = session.video_encoder.into();
                 debug!(
                     "publishing video track for channel {channel_id:?} with codec {video_codec:?} \
                      and preferred encoder backend {video_encoder_backend:?}"
                 );
+                warn_if_encoder_backend_unavailable(video_encoder_backend, video_codec);
                 let publish_options = TrackPublishOptions {
                     video_codec,
-                    video_encoder: video_encoder_backend.into(),
+                    video_encoder: video_encoder_backend,
                     simulcast: false,
                     ..Default::default()
                 };
@@ -2959,6 +2984,23 @@ mod tests {
     use crate::remote_common::fetch_asset::{
         AssetHandler, AsyncAssetHandlerFn, BlockingAssetHandlerFn,
     };
+
+    #[test]
+    fn encoder_backend_unavailable_for_codec_it_cannot_encode() {
+        // Software encoders never produce H.265, and always produce VP8.
+        assert!(encoder_backend_unavailable(
+            VideoEncoderBackend::Software,
+            VideoCodec::H265
+        ));
+        assert!(!encoder_backend_unavailable(
+            VideoEncoderBackend::Software,
+            VideoCodec::VP8
+        ));
+        assert!(!encoder_backend_unavailable(
+            VideoEncoderBackend::Auto,
+            VideoCodec::H265
+        ));
+    }
 
     /// Exercises the same wrapping the reader does: `StreamError` boxed into an
     /// `io::Error` by `handle_byte_stream_from_client`, then classified.

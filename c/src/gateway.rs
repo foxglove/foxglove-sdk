@@ -320,8 +320,8 @@ impl From<foxglove::remote_access::ConnectionStatus> for FoxgloveConnectionStatu
 /// The preferred backend for encoding published video tracks.
 ///
 /// `Auto` lets the SDK choose, and also defers to the `FOXGLOVE_VIDEO_ENCODER` environment
-/// variable when set. If the requested backend is unavailable on the host, the SDK falls back
-/// to another compatible encoder.
+/// variable when set. If the requested backend is unavailable on the host, the SDK logs a
+/// warning and falls back to another compatible encoder.
 #[repr(u8)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FoxgloveVideoEncoderBackend {

@@ -325,7 +325,8 @@ try:
         :param video_encoder: Preferred backend for encoding published video tracks. If not set,
             or set to :py:attr:`~foxglove.remote_access.VideoEncoderBackend.Auto`, the SDK chooses
             (honoring the ``FOXGLOVE_VIDEO_ENCODER`` environment variable). If the requested
-            backend is unavailable, the SDK falls back to another compatible encoder.
+            backend is unavailable, the SDK logs a warning and falls back to another compatible
+            encoder.
         :param point_cloud_compression: A per-channel policy for transparent point-cloud
             compression. When a channel is compressed, it is advertised as
             ``foxglove.CompressedPointCloud`` and each logged point cloud is compressed in a

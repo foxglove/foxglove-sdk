@@ -182,7 +182,7 @@ const FOXGLOVE_VIDEO_ENCODER_ENV: &str = "FOXGLOVE_VIDEO_ENCODER";
 /// Preferred backend for encoding published video tracks.
 ///
 /// This is a gateway-wide preference applied to every video track the gateway publishes.
-/// If the requested backend is unavailable on the host, libwebrtc logs a warning and falls
+/// If the requested backend is unavailable on the host, the SDK logs a warning and falls
 /// back to another compatible encoder, so selecting an unsupported backend degrades quality
 /// rather than disabling video.
 ///
@@ -463,7 +463,8 @@ impl Gateway {
     /// Sets the preferred backend for encoding published video tracks.
     ///
     /// This preference applies to every video track the gateway publishes. If the requested
-    /// backend is unavailable on the host, libwebrtc falls back to another compatible encoder.
+    /// backend is unavailable on the host, the SDK logs a warning and falls back to another
+    /// compatible encoder.
     ///
     /// If not set, or set to [`VideoEncoderBackend::Auto`], the backend is read from the
     /// `FOXGLOVE_VIDEO_ENCODER` environment variable (one of: `auto`, `software`, `hardware`,
