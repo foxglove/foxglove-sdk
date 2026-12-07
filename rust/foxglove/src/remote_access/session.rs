@@ -58,6 +58,7 @@ use crate::{
         participant::{Participant, ParticipantRegistry, ParticipantWriter},
         protocol_version,
         rtt_tracker::RttTracker,
+        track_slots::TrackSlots,
     },
 };
 
@@ -130,6 +131,10 @@ pub(super) const MIN_DATA_TRACK_MESSAGE_SIZE: usize = 1200;
 
 // The default must satisfy the configurable minimum.
 const _: () = assert!(DEFAULT_MAX_DATA_TRACK_MESSAGE_SIZE >= MIN_DATA_TRACK_MESSAGE_SIZE);
+
+/// Maximum number of data tracks a session publishes at once. LiveKit Cloud rejects data
+/// track publishes beyond 200 per participant.
+pub(super) const DEFAULT_MAX_DATA_TRACKS: usize = 200;
 
 /// The default codec for published video tracks.
 ///
@@ -243,6 +248,20 @@ fn trim_trailing_zeros(value: f64) -> String {
         .trim_end_matches('0')
         .trim_end_matches('.')
         .to_string()
+}
+
+/// Status ID for the warning on a channel waiting for a data track slot.
+fn data_track_limit_status_id(channel_id: ChannelId) -> String {
+    format!("data-track-limit-{}", u64::from(channel_id))
+}
+
+/// Builds the viewer-facing warning for a channel waiting for a data track slot.
+fn build_data_track_limit_status(channel_id: ChannelId, topic: &str, max: usize) -> Status {
+    Status::warning(format!(
+        "Not streaming topic {topic}: the device is already streaming the maximum of \
+         {max} lossy topics. It will start when another topic is unsubscribed."
+    ))
+    .with_id(data_track_limit_status_id(channel_id))
 }
 
 /// Builds the viewer-facing warning for a throttled oversized data-track drop.
@@ -377,6 +396,8 @@ pub(super) struct RemoteAccessSession {
     video_codec_override: Option<VideoCodec>,
     /// Per-message size limit for lossy data-track channels; larger messages are dropped.
     max_data_track_message_size: usize,
+    /// Slots for published data tracks. Accessed while holding `subscription_lock`.
+    data_track_slots: parking_lot::Mutex<TrackSlots>,
     /// Active oversized-drop warnings, keyed by channel.
     active_drop_statuses: parking_lot::Mutex<HashMap<ChannelId, ActiveDropStatus>>,
     /// Active point-cloud compression warnings, keyed by channel. Owned here rather than
@@ -438,8 +459,8 @@ impl Sink for RemoteAccessSession {
             } else if state.qos_profile(&channel_id).reliability == Reliability::Reliable {
                 state.data_subscriber_sids(&channel_id)
             } else {
-                // Lossy channels: send via the eagerly-published data track
-                // inline, while we still hold the state read lock.
+                // Lossy channels: send via the data track inline, while we still
+                // hold the state read lock.
                 if let Some(track) = state.get_subscribed_data_track(&channel_id)
                     && let Err(report) = track.log(channel_id, msg, metadata)
                 {
@@ -491,9 +512,8 @@ impl Sink for RemoteAccessSession {
         // Track advertised channels, detect video-capable ones, and classify QoS.
         let advertised_ids: std::collections::HashSet<u64> =
             advertise_msg.channels.iter().map(|ch| ch.id).collect();
-        let advertised_channel_ids: SmallVec<[ChannelId; 4]> = {
+        {
             let mut state = self.channel_registry.write();
-            let mut ids = SmallVec::new();
             for &ch in &filtered {
                 if advertised_ids.contains(&u64::from(ch.id())) {
                     state.insert_channel(ch);
@@ -537,20 +557,13 @@ impl Sink for RemoteAccessSession {
                         );
                     }
                     state.insert_qos_profile(ch.id(), qos);
-                    if qos.reliability != Reliability::Reliable {
-                        ids.push(ch.id());
-                    }
                 }
             }
             state.add_metadata_to_advertisement(&mut advertise_msg);
             state.rewrite_point_cloud_advertisements(&mut advertise_msg);
-            ids
-        };
+        }
 
         self.broadcast_advertisement(&advertise_msg);
-
-        // Eagerly publish a data track for each newly advertised channel.
-        self.publish_data_tracks(&advertised_channel_ids);
 
         // Clients subscribe asynchronously.
         None
@@ -572,7 +585,7 @@ impl Sink for RemoteAccessSession {
         }
 
         self.teardown_video_track(channel_id);
-        self.teardown_data_track(channel_id);
+        self.stop_data_tracks(&[channel_id]);
         self.channel_registry
             .write()
             .remove_video_schema(&channel_id);
@@ -629,6 +642,7 @@ pub(super) struct SessionParams {
     pub(super) cancellation_token: CancellationToken,
     pub(super) message_backlog_size: usize,
     pub(super) max_data_track_message_size: usize,
+    pub(super) max_data_tracks: usize,
     pub(super) services: Arc<parking_lot::RwLock<ServiceMap>>,
     pub(super) connection_graph: Arc<parking_lot::Mutex<ConnectionGraph>>,
     pub(super) remote_access_session_id: Option<String>,
@@ -675,6 +689,7 @@ impl RemoteAccessSession {
             device_wait_for_viewer: params.device_wait_for_viewer,
             video_codec_override: params.video_codec_override,
             max_data_track_message_size: params.max_data_track_message_size,
+            data_track_slots: parking_lot::Mutex::new(TrackSlots::new(params.max_data_tracks)),
             active_drop_statuses: parking_lot::Mutex::new(HashMap::new()),
             active_compression_warnings: parking_lot::Mutex::new(HashMap::new()),
             video_encoder: params.video_encoder,
@@ -1203,6 +1218,7 @@ impl RemoteAccessSession {
             state.subscribe_video(participant.participant_sid(), &video_channel_ids);
         let last_video_unsubscribed =
             state.unsubscribe_video(participant.participant_sid(), &data_channel_ids);
+        let data_changes = state.update_data_subscribers(&channel_ids);
         drop(state);
 
         // Publishers must exist before `subscribe_channels` opens message flow to this
@@ -1218,6 +1234,7 @@ impl RemoteAccessSession {
 
         self.start_video_tracks(&first_video_subscribed);
         self.stop_video_tracks(&last_video_unsubscribed);
+        self.stop_data_tracks(&data_changes.last_unsubscribed);
 
         if let Some(listener) = &self.listener
             && !subscribe_result.newly_subscribed_descriptors.is_empty()
@@ -1269,6 +1286,24 @@ impl RemoteAccessSession {
                 }
             }
         }
+
+        // Replay data track limit warnings to new data subscribers.
+        let waiting: SmallVec<[ChannelId; 4]> = {
+            let slots = self.data_track_slots.lock();
+            data_channel_ids
+                .iter()
+                .copied()
+                .filter(|&channel_id| slots.is_waiting(channel_id))
+                .collect()
+        };
+        for channel_id in waiting {
+            if let Some(status) = self.data_track_limit_status(channel_id) {
+                participant.send_control(encode_json_message(&status));
+            }
+        }
+
+        // Started last, so that a channel that has to wait reports its warning once.
+        self.start_data_tracks(&data_changes.first_subscribed);
     }
 
     /// Unsubscribes the participant from the requested channels and notifies the listener.
@@ -1291,6 +1326,8 @@ impl RemoteAccessSession {
         let unsubscribe_result = state.unsubscribe(participant.participant_sid(), &channel_ids);
         let last_video_unsubscribed =
             state.unsubscribe_video(participant.participant_sid(), &channel_ids);
+        let data_changes = state.update_data_subscribers(&channel_ids);
+        debug_assert!(data_changes.first_subscribed.is_empty());
         drop(state);
 
         if !unsubscribe_result.last_unsubscribed.is_empty()
@@ -1300,6 +1337,7 @@ impl RemoteAccessSession {
         }
 
         self.stop_video_tracks(&last_video_unsubscribed);
+        self.stop_data_tracks(&data_changes.last_unsubscribed);
         self.stop_point_cloud_publishers(&unsubscribe_result.last_unsubscribed);
 
         if !unsubscribe_result
@@ -1336,6 +1374,20 @@ impl RemoteAccessSession {
                         RemoveStatus::new(ids_to_clear.iter().map(|id| compression_status_id(*id)));
                     participant.send_control(encode_json_message(&remove));
                 }
+            }
+
+            let retracted: SmallVec<[String; 4]> = {
+                let slots = self.data_track_slots.lock();
+                unsubscribe_result
+                    .actually_unsubscribed_descriptors
+                    .iter()
+                    .map(|descriptor| descriptor.id())
+                    .filter(|&channel_id| slots.is_waiting(channel_id))
+                    .map(data_track_limit_status_id)
+                    .collect()
+            };
+            if !retracted.is_empty() {
+                participant.send_control(encode_json_message(&RemoveStatus::new(retracted)));
             }
 
             if let Some(listener) = &self.listener {
@@ -1730,6 +1782,7 @@ impl RemoteAccessSession {
         }
 
         self.stop_video_tracks(&removed.last_video_unsubscribed);
+        self.stop_data_tracks(&removed.last_data_unsubscribed);
         self.stop_point_cloud_publishers(&removed.last_unsubscribed);
 
         if !last_param_unsubscribed.is_empty()
@@ -2884,7 +2937,7 @@ impl RemoteAccessSession {
     /// for the lifetime of the channel.
     ///
     /// Any active compression warning is cleared too: unlike an oversized-drop status
-    /// (which tracks the channel's persistent data track), a compression warning is
+    /// (which outlives the channel's subscriptions), a compression warning is
     /// produced by the publisher being torn down here. Keeping it would replay a warning
     /// from a dead publisher generation to the next subscriber before the fresh publisher
     /// has encoded anything — and leave a resolved failure showing until the sweeper's
@@ -2948,30 +3001,108 @@ impl RemoteAccessSession {
         }
     }
 
-    /// Eagerly publish data tracks for newly advertised channels.
+    /// Publishes data tracks for lossy channels that gained their first data subscriber.
+    /// Channels beyond the limit wait for a free slot, with a warning to their data
+    /// subscribers.
     ///
-    /// Reliable channels should be excluded by the caller; their data goes via
-    /// the control plane instead of data tracks.
-    fn publish_data_tracks(&self, topics: &[ChannelId]) {
-        for channel_id in topics {
-            let data_track = DataTrack::publish(
-                &self.runtime,
-                self.room.local_participant(),
-                *channel_id,
-                self.cancellation_token.clone(),
-                self.max_data_track_message_size,
-            );
-            self.channel_registry
-                .write()
-                .insert_data_track(*channel_id, data_track);
+    /// Caller must hold `subscription_lock`.
+    fn start_data_tracks(&self, first_subscribed: &[ChannelId]) {
+        for &channel_id in first_subscribed {
+            let acquired = self.data_track_slots.lock().try_acquire(channel_id);
+            if acquired {
+                self.publish_data_track(channel_id);
+                continue;
+            }
+            let Some(status) = self.data_track_limit_status(channel_id) else {
+                continue;
+            };
+            warn!("{}", status.message);
+            let encoded = encode_json_message(&status);
+            let sids = self
+                .channel_registry
+                .read()
+                .data_subscriber_sids(&channel_id);
+            for participant in self.participant_registry.resolve_sids(sids) {
+                participant.send_control(encoded.clone());
+            }
         }
     }
 
-    /// Tear down the data track for a channel.
-    fn teardown_data_track(&self, channel_id: ChannelId) {
-        if let Some(mut data_track) = self.channel_registry.write().remove_data_track(&channel_id) {
-            self.runtime.spawn(async move { data_track.close().await });
+    /// Unpublishes the data tracks of lossy channels that lost their last data subscriber, or
+    /// stops them waiting for a slot.
+    ///
+    /// Caller must hold `subscription_lock`.
+    fn stop_data_tracks(&self, last_unsubscribed: &[ChannelId]) {
+        for &channel_id in last_unsubscribed {
+            let was_waiting = self.data_track_slots.lock().remove_waiting(channel_id);
+            if was_waiting {
+                self.clear_data_track_limit_status(channel_id);
+            } else {
+                self.teardown_data_track(channel_id);
+            }
         }
+    }
+
+    /// Spawns the publish of a channel's data track, which holds a data track slot.
+    ///
+    /// Caller must hold `subscription_lock`.
+    fn publish_data_track(&self, channel_id: ChannelId) {
+        let data_track = DataTrack::publish(
+            &self.runtime,
+            self.room.local_participant(),
+            channel_id,
+            self.cancellation_token.clone(),
+            self.max_data_track_message_size,
+        );
+        self.channel_registry
+            .write()
+            .insert_data_track(channel_id, data_track);
+    }
+
+    /// Unpublishes a channel's data track in the background, then frees its slot.
+    ///
+    /// Caller must hold `subscription_lock`.
+    fn teardown_data_track(&self, channel_id: ChannelId) {
+        let Some(mut data_track) = self.channel_registry.write().remove_data_track(&channel_id)
+        else {
+            return;
+        };
+        let session = self.weak_self.clone();
+        self.runtime.spawn(async move {
+            data_track.close().await;
+            if let Some(session) = session.upgrade() {
+                session.release_data_track_slot();
+            }
+        });
+    }
+
+    /// Frees a data track slot. If a channel is waiting for one, publishes its data track.
+    fn release_data_track_slot(&self) {
+        let _guard = self.subscription_lock.lock();
+        let next = self.data_track_slots.lock().release();
+        if let Some(channel_id) = next {
+            self.clear_data_track_limit_status(channel_id);
+            self.publish_data_track(channel_id);
+        }
+    }
+
+    /// Returns the warning for a channel waiting for a data track slot.
+    fn data_track_limit_status(&self, channel_id: ChannelId) -> Option<Status> {
+        let topic = self
+            .channel_registry
+            .read()
+            .get_channel_descriptor(&channel_id)?
+            .topic()
+            .to_string();
+        let max = self.data_track_slots.lock().max();
+        Some(build_data_track_limit_status(channel_id, &topic, max))
+    }
+
+    /// Retracts the warning for a channel that is no longer waiting for a data track slot.
+    fn clear_data_track_limit_status(&self, channel_id: ChannelId) {
+        self.broadcast_control(encode_json_message(&RemoveStatus::new([
+            data_track_limit_status_id(channel_id),
+        ])));
     }
 }
 

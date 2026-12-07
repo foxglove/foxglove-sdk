@@ -48,6 +48,7 @@ pub mod service;
 mod session;
 mod sse;
 mod suppress_video_transcode;
+mod track_slots;
 mod watch;
 mod watch_loop;
 
