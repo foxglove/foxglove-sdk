@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 from foxglove.datasets import DatasetSplit, EpisodeReader, SplitSummary, inspect_splits
 from foxglove.datasets.reader import _Plan, _plan
+from foxglove.datasets.splits import SplitName
 
 from .datasets_helpers import Client, Page
 
@@ -29,10 +30,20 @@ class SplitClient(Client):
         for entry in self.entries:
             entry["episode"].setdefault("recordings", [{"id": entry["episode"]["id"]}])
         self.includes: list[bool] = []
+        self.properties_queries: list[str | None] = []
 
     def get_dataset_version_episodes(self, **kwargs: Any) -> Any:
         self.includes.append(kwargs["include_recordings"])
-        return SplitPage(self.entries)
+        query = kwargs.get("properties_query")
+        self.properties_queries.append(query)
+        entries = self.entries
+        if query == "label:left":
+            entries = [e for e in self.entries if e["episode"]["id"] == "a"]
+        elif query == "label:endpoints":
+            entries = [e for e in self.entries if e["episode"]["id"] in ("a", "c")]
+        elif query == "label:missing":
+            entries = []
+        return SplitPage(entries)
 
 
 def plan(client: Any, split: Any = None, name: Any = None, **kwargs: Any) -> _Plan:
@@ -330,16 +341,29 @@ def test_inspection_preserves_empty_splits() -> None:
     }
 
 
-@pytest.mark.parametrize(
-    "invalid", ["uncommitted", "missing", "recording_ids", "groups"]
-)
+def test_inspection_reads_uncommitted_draft() -> None:
+    committed = inspect_splits(
+        "dataset", version=7, split_config=DatasetSplit(), client_factory=SplitClient
+    )
+    client = SplitClient()
+    client.get_dataset_version = lambda **kwargs: {  # type: ignore[method-assign]
+        "committed_at": None,
+        "has_missing_recordings": False,
+    }
+    draft = inspect_splits(
+        "dataset", version=7, split_config=DatasetSplit(), client_factory=lambda: client
+    )
+    assert draft == committed
+
+
+@pytest.mark.parametrize("invalid", ["missing", "recording_ids", "groups"])
 def test_inspection_rejects_invalid_metadata(invalid: str) -> None:
     client = SplitClient()
     config = DatasetSplit()
-    if invalid in ("uncommitted", "missing"):
+    if invalid == "missing":
         client.get_dataset_version = lambda **kwargs: {  # type: ignore[method-assign]
-            "committed_at": None if invalid == "uncommitted" else "2026-01-01",
-            "has_missing_recordings": invalid == "missing",
+            "committed_at": "2026-01-01",
+            "has_missing_recordings": True,
         }
     elif invalid == "recording_ids":
         client.entries[0]["episode"]["recordings"] = []
@@ -412,3 +436,127 @@ def test_adapters_select_same_pool_and_read_pinned_episode_versions(
             torch_rows.extend(dataset)
         assert {row["id"] for row in torch_rows} == expected
         assert len(torch_rows) == len(expected)
+
+
+def test_properties_query_filters_splits_and_inspect_splits() -> None:
+    client = SplitClient()
+    split = DatasetSplit(train=0.5, validation=0.25, test=0.25, seed=8)
+    summaries = inspect_splits(
+        "dataset",
+        version=7,
+        split_config=split,
+        properties_query="label:left",
+        client_factory=lambda: client,
+    )
+    assert client.properties_queries == [None, "label:left"]
+    assert sum(summary.episode_count for summary in summaries.values()) == 1
+    assert sum(summary.group_count for summary in summaries.values()) == 1
+
+    matched: set[str] = set()
+    for name in ("train", "validation", "test"):
+        result = plan(client, split, name, properties_query="label:left")
+        assert len(result.episodes) == summaries[name].episode_count
+        matched.update(ep.id for ep in result.episodes)
+    assert matched == {"a"}
+
+    empty_summaries = inspect_splits(
+        "dataset",
+        version=7,
+        split_config=split,
+        properties_query="label:missing",
+        client_factory=lambda: client,
+    )
+    assert empty_summaries == {
+        "train": SplitSummary(group_count=0, episode_count=0),
+        "validation": SplitSummary(group_count=0, episode_count=0),
+        "test": SplitSummary(group_count=0, episode_count=0),
+    }
+
+    with pytest.raises(TypeError, match="properties_query must be a string"):
+        inspect_splits(
+            "dataset",
+            version=7,
+            split_config=split,
+            properties_query=123,  # type: ignore[arg-type]
+            client_factory=lambda: client,
+        )
+    with pytest.raises(ValueError, match="properties_query must be nonempty"):
+        inspect_splits(
+            "dataset",
+            version=7,
+            split_config=split,
+            properties_query="  ",
+            client_factory=lambda: client,
+        )
+
+
+def test_properties_query_preserves_full_version_split_membership_and_custom_groups() -> (
+    None
+):
+    client = SplitClient()
+    # Episode "b" bridges recordings r1 and r2; "label:endpoints" excludes "b".
+    ids = {"a": ["r1"], "b": ["r1", "r2"], "c": ["r2"], "d": ["r3"]}
+    for entry in client.entries:
+        entry["episode"]["recordings"] = [
+            {"id": rid} for rid in ids[entry["episode"]["id"]]
+        ]
+
+    split_names: tuple[SplitName, ...] = ("train", "validation", "test")
+
+    # Without custom groups, "a" and "c" must remain in the same split as in the
+    # unfiltered version even though their bridging episode "b" is filtered out.
+    for seed in range(20):
+        split = DatasetSplit(train=0.5, validation=0.25, test=0.25, seed=seed)
+        full_pools = pools(client, split)
+        filtered_pools = {
+            name: {
+                ep.id
+                for ep in plan(
+                    client, split, name, properties_query="label:endpoints"
+                ).episodes
+            }
+            for name in split_names
+        }
+        for name in split_names:
+            assert filtered_pools[name] == full_pools[name] & {"a", "c"}
+        summaries = inspect_splits(
+            "dataset",
+            version=7,
+            split_config=split,
+            properties_query="label:endpoints",
+            client_factory=lambda: client,
+        )
+        for name in split_names:
+            assert summaries[name].episode_count == len(filtered_pools[name])
+            expected_groups = 1 if filtered_pools[name] else 0
+            assert summaries[name].group_count == expected_groups
+
+    # Custom groups covering the full dataset version work with properties_query.
+    grouped_split = DatasetSplit(
+        train=0.5,
+        validation=0.25,
+        test=0.25,
+        seed=8,
+        groups={"a": "session-1", "b": "session-1", "c": "session-2", "d": "session-2"},
+    )
+    full_grouped = pools(client, grouped_split)
+    filtered_grouped = {
+        name: {
+            ep.id
+            for ep in plan(
+                client, grouped_split, name, properties_query="label:left"
+            ).episodes
+        }
+        for name in split_names
+    }
+    for name in split_names:
+        assert filtered_grouped[name] == full_grouped[name] & {"a"}
+    grouped_summaries = inspect_splits(
+        "dataset",
+        version=7,
+        split_config=grouped_split,
+        properties_query="label:left",
+        client_factory=lambda: client,
+    )
+    for name in split_names:
+        assert grouped_summaries[name].episode_count == len(filtered_grouped[name])

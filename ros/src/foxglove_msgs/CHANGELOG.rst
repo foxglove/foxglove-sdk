@@ -2,6 +2,10 @@
 Changelog for package foxglove_msgs
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+3.7.0 (2026-12-01)
+------------------
+* Add ``FLOAT16`` to the ``PackedElementField`` numeric types
+
 3.6.3 (2026-10-21)
 ------------------
 * Version bump for foxglove_bridge 3.6.3 release

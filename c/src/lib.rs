@@ -3,6 +3,8 @@
 #![warn(unsafe_attr_outside_unsafe)]
 
 #[cfg(test)]
+mod test_alloc;
+#[cfg(test)]
 mod tests;
 
 use std::{ffi::c_char, mem::ManuallyDrop};

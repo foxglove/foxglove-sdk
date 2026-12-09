@@ -148,3 +148,29 @@ TEST_CASE("channel.log() accepts a zero-length message") {
   const std::array<std::byte, 1> dummy{std::byte{0}};
   REQUIRE(channel.log(dummy.data(), 0) == foxglove::FoxgloveError::Ok);
 }
+
+TEST_CASE("typed channel.log() rejects invalid UTF-8 in string fields") {
+  // Invalid UTF-8 returns an error and leaves the message's strings intact.
+  auto context = foxglove::Context::create();
+  auto channel_result = foxglove::messages::LogChannel::create("/log", context);
+  auto& channel = requireValue(channel_result);
+
+  SECTION("heap-allocated string") {
+    foxglove::messages::Log msg;
+    msg.message = std::string(250, 'x') + "\xef";
+    const std::string expected = msg.message;
+
+    REQUIRE(channel.log(msg) == foxglove::FoxgloveError::Utf8Error);
+    REQUIRE(channel.log(msg) == foxglove::FoxgloveError::Utf8Error);
+    REQUIRE(msg.message == expected);
+  }
+
+  SECTION("short string in the small-string buffer") {
+    foxglove::messages::Log msg;
+    msg.message = "\xef";
+    const std::string expected = msg.message;
+
+    REQUIRE(channel.log(msg) == foxglove::FoxgloveError::Utf8Error);
+    REQUIRE(msg.message == expected);
+  }
+}

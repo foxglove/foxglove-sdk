@@ -216,7 +216,8 @@ using PointCloudCompressionFn = std::function<PointCloudCompression(const Channe
 /// @brief Preferred backend for encoding published video tracks.
 ///
 /// This preference applies to every video track the gateway publishes. If the requested
-/// backend is unavailable on the host, the SDK falls back to another compatible encoder.
+/// backend is unavailable on the host, the SDK logs a warning and falls back to another
+/// compatible encoder.
 /// @ref VideoEncoderBackend::Auto lets the SDK choose (and honors the `FOXGLOVE_VIDEO_ENCODER`
 /// environment variable); any other value overrides that environment variable.
 enum class VideoEncoderBackend : uint8_t {
@@ -366,6 +367,27 @@ public:
   /// @param id Optional message ID.
   [[nodiscard]] FoxgloveError publishStatus(
     RemoteAccessStatusLevel level, std::string_view message,
+    std::optional<std::string_view> id = std::nullopt
+  ) const noexcept;
+
+  /// @brief Sends a status message to a single connected participant.
+  ///
+  /// The participant is identified by the `client_id` passed to RemoteAccessGatewayCallbacks. If
+  /// the client is unknown or has disconnected, or there is no active session, the status is
+  /// silently dropped and this method returns FoxgloveError::Ok.
+  ///
+  /// This method may be called from within RemoteAccessGatewayCallbacks, such as
+  /// `onClientAdvertise`.
+  ///
+  /// The caller may optionally provide a message ID, which can be used in a
+  /// subsequent call to `removeStatus()`.
+  ///
+  /// @param client_id Client ID.
+  /// @param level Status level value.
+  /// @param message Status message.
+  /// @param id Optional message ID.
+  [[nodiscard]] FoxgloveError sendStatus(
+    uint32_t client_id, RemoteAccessStatusLevel level, std::string_view message,
     std::optional<std::string_view> id = std::nullopt
   ) const noexcept;
 

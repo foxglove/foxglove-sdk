@@ -82,7 +82,8 @@ class VideoEncoderBackend(Enum):
     The preferred backend for encoding published video tracks.
 
     This is a gateway-wide preference applied to every published video track. If the requested
-    backend is unavailable on the host, the SDK falls back to another compatible encoder.
+    backend is unavailable on the host, the SDK logs a warning and falls back to another
+    compatible encoder.
     """
 
     Auto = ...
@@ -152,6 +153,16 @@ class RemoteAccessGateway:
         self, message: str, level: StatusLevel, id: str | None = None
     ) -> None:
         """Publishes a status message to all connected participants."""
+        ...
+
+    def send_status(
+        self, client_id: int, message: str, level: StatusLevel, id: str | None = None
+    ) -> None:
+        """
+        Sends a status message to a single connected participant, identified by the ``id`` of a
+        :py:class:`Client`. If the client is unknown or has disconnected, or there is no active
+        session, this has no effect.
+        """
         ...
 
     def remove_status(self, ids: list[str]) -> None:

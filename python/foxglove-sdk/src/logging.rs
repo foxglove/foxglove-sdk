@@ -5,6 +5,9 @@ use pyo3::prelude::*;
 use pyo3::types::PyDict;
 use pyo3_log::Logger;
 
+/// Log target of the bundled WebRTC library.
+const LIBWEBRTC_TARGET: &str = "libwebrtc";
+
 /// Initialize pyo3 logging, ignoring errors if a logger has already been initialized.
 ///
 /// Only has an effect the first time it is called, otherwise returns false.
@@ -15,22 +18,39 @@ pub(crate) fn init_logging(py: Python<'_>, level: Option<LevelFilter>) -> bool {
         initialized = true;
         // Prefer FOXGLOVE_LOG_LEVEL over level, as we do in C++
         // The person running the program knows what logging they want better than the person writing the program
-        let config = match env::var("FOXGLOVE_LOG_LEVEL") {
-            Ok(val) => parse_log_env(&val),
+        let (config, base_level) = match env::var("FOXGLOVE_LOG_LEVEL") {
+            Ok(val) => (parse_log_env(&val), LevelFilter::Warn),
             Err(_) => {
                 if let Some(level) = level {
-                    vec![("foxglove".to_string(), level)]
+                    (
+                        vec![("foxglove".to_string(), level)],
+                        level.min(LevelFilter::Warn),
+                    )
                 } else {
                     // If no log level was passed and FOXGLOVE_LOG_LEVEL was not set, go with the default pyo3_log setup
-                    let _ = pyo3_log::try_init();
+                    // libwebrtc warns routinely during connection setup, so only log its errors.
+                    let _ = Logger::default()
+                        .filter_target(LIBWEBRTC_TARGET.to_string(), LevelFilter::Error)
+                        .install();
                     return;
                 }
             }
         };
 
-        let mut logger = Logger::default().filter(LevelFilter::Warn);
+        // libwebrtc warns routinely during connection setup, so log at most its errors, and no
+        // more than the global level. A directive naming libwebrtc overrides this below.
+        let libwebrtc_level = config
+            .iter()
+            .rev()
+            .find(|(target, _)| target.is_empty())
+            .map_or(base_level, |(_, level)| *level)
+            .min(LevelFilter::Error);
+        let mut logger = Logger::default()
+            .filter(base_level)
+            .filter_target(LIBWEBRTC_TARGET.to_string(), libwebrtc_level);
 
         let mut global_level = None;
+        let mut target_levels = Vec::new();
         for (target, level) in config {
             if target.is_empty() {
                 global_level = Some(level);
@@ -39,6 +59,7 @@ pub(crate) fn init_logging(py: Python<'_>, level: Option<LevelFilter>) -> bool {
                 if target == "foxglove" {
                     global_level = Some(level);
                 }
+                target_levels.push((target.replace("::", "."), level));
                 logger = logger.filter_target(target, level);
             }
         }
@@ -50,6 +71,7 @@ pub(crate) fn init_logging(py: Python<'_>, level: Option<LevelFilter>) -> bool {
         let _ = configure_python_logging(
             py,
             python_logging_level(global_level.unwrap_or(LevelFilter::Warn)),
+            &target_levels,
         );
     });
     initialized
@@ -65,12 +87,23 @@ fn python_logging_level(level: LevelFilter) -> &'static str {
     }
 }
 
-fn configure_python_logging(py: Python<'_>, level: &str) -> PyResult<()> {
+/// Sets up the root logger, and sets a level on the Python logger for each target directive, so
+/// that a target can be more verbose than the root.
+fn configure_python_logging(
+    py: Python<'_>,
+    level: &str,
+    target_levels: &[(String, LevelFilter)],
+) -> PyResult<()> {
     let logging = py.import("logging")?;
     let kwargs = PyDict::new(py);
     kwargs.set_item("level", level)?;
     kwargs.set_item("format", "%(asctime)s [%(levelname)s] %(message)s")?;
     logging.call_method("basicConfig", (), Some(&kwargs))?;
+    for (target, level) in target_levels {
+        logging
+            .call_method1("getLogger", (target,))?
+            .call_method1("setLevel", (python_logging_level(*level),))?;
+    }
     Ok(())
 }
 

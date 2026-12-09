@@ -15,6 +15,7 @@ try:
         DracoEncodeOptions,
         DracoMethod,
         RemoteAccessConnectionStatus,
+        RemoteAccessGateway,
         RemoteAccessListener,
     )
 
@@ -150,6 +151,11 @@ def test_connection_status_enum() -> None:
     assert RemoteAccessConnectionStatus.Connected is not None
     assert RemoteAccessConnectionStatus.ShuttingDown is not None
     assert RemoteAccessConnectionStatus.Shutdown is not None
+
+
+def test_gateway_exposes_send_status() -> None:
+    """A gateway can't be started without a device token, so only check the method exists."""
+    assert callable(RemoteAccessGateway.send_status)
 
 
 def test_listener_provides_default_implementation() -> None:

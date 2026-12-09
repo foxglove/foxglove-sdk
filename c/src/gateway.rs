@@ -320,8 +320,8 @@ impl From<foxglove::remote_access::ConnectionStatus> for FoxgloveConnectionStatu
 /// The preferred backend for encoding published video tracks.
 ///
 /// `Auto` lets the SDK choose, and also defers to the `FOXGLOVE_VIDEO_ENCODER` environment
-/// variable when set. If the requested backend is unavailable on the host, the SDK falls back
-/// to another compatible encoder.
+/// variable when set. If the requested backend is unavailable on the host, the SDK logs a
+/// warning and falls back to another compatible encoder.
 #[repr(u8)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FoxgloveVideoEncoderBackend {
@@ -1266,6 +1266,53 @@ pub unsafe extern "C" fn foxglove_gateway_publish_status(
         status = status.with_id(id);
     }
     handle.publish_status(status);
+    FoxgloveError::Ok
+}
+
+/// Sends a status message to a single connected participant.
+///
+/// The participant is identified by the `client_id` passed to gateway callbacks. If the client is
+/// unknown or has disconnected, or there is no active session, the status is silently dropped and
+/// this function returns `FOXGLOVE_ERROR_OK`.
+///
+/// This function may be called from within gateway callbacks, such as `on_client_advertise`.
+///
+/// The caller may optionally provide a message ID, which can be used in a subsequent call to
+/// `foxglove_gateway_remove_status`.
+///
+/// # Safety
+/// - `gateway` must be a valid pointer to a gateway started with `foxglove_gateway_start`.
+/// - `message` must be a valid UTF-8 string, which must remain valid for the duration of this
+///   call.
+/// - `id` must either be NULL, or a pointer to a valid UTF-8 string, which must remain valid for
+///   the duration of this call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn foxglove_gateway_send_status(
+    gateway: Option<&FoxgloveGateway>,
+    client_id: u32,
+    level: FoxgloveServerStatusLevel,
+    message: FoxgloveString,
+    id: Option<&FoxgloveString>,
+) -> FoxgloveError {
+    let Some(gateway) = gateway else {
+        return FoxgloveError::ValueError;
+    };
+    let Some(handle) = gateway.as_ref() else {
+        return FoxgloveError::SinkClosed;
+    };
+    let message = unsafe { message.as_utf8_str() };
+    let Ok(message) = message else {
+        return FoxgloveError::Utf8Error;
+    };
+    let id = id.map(|id| unsafe { id.as_utf8_str() }).transpose();
+    let Ok(id) = id else {
+        return FoxgloveError::Utf8Error;
+    };
+    let mut status = foxglove::remote_access::Status::new(level.into(), message);
+    if let Some(id) = id {
+        status = status.with_id(id);
+    }
+    handle.send_status(client_id.into(), status);
     FoxgloveError::Ok
 }
 

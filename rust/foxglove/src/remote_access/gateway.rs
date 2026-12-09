@@ -9,6 +9,7 @@ use crate::{
     ChannelDescriptor, Context, FoxgloveError, SinkChannelFilter, SinkId,
     protocol::v2::parameter::Parameter,
     remote_common::AnyClient,
+    remote_common::ClientId,
     remote_common::connection_graph::ConnectionGraph,
     remote_common::fetch_asset::{AssetHandler, AsyncAssetHandlerFn, BlockingAssetHandlerFn},
     remote_common::service::{Service, ServiceMap},
@@ -88,6 +89,17 @@ impl GatewayHandle {
     /// ID may be included in the status to later remove it by referencing that ID.
     pub fn publish_status(&self, status: super::Status) {
         self.connection.publish_status(status);
+    }
+
+    /// Sends a status message to a single connected participant.
+    ///
+    /// The participant is identified by its client ID, as returned by
+    /// [`Client::id`](super::Client::id). If the client is unknown or has disconnected, or there is
+    /// no active session, the status is silently dropped.
+    ///
+    /// This method may be called from within [`Listener`] callbacks.
+    pub fn send_status(&self, client_id: ClientId, status: super::Status) {
+        self.connection.send_status(client_id, status);
     }
 
     /// Removes status messages by ID from all connected participants.
@@ -170,7 +182,7 @@ const FOXGLOVE_VIDEO_ENCODER_ENV: &str = "FOXGLOVE_VIDEO_ENCODER";
 /// Preferred backend for encoding published video tracks.
 ///
 /// This is a gateway-wide preference applied to every video track the gateway publishes.
-/// If the requested backend is unavailable on the host, libwebrtc logs a warning and falls
+/// If the requested backend is unavailable on the host, the SDK logs a warning and falls
 /// back to another compatible encoder, so selecting an unsupported backend degrades quality
 /// rather than disabling video.
 ///
@@ -451,7 +463,8 @@ impl Gateway {
     /// Sets the preferred backend for encoding published video tracks.
     ///
     /// This preference applies to every video track the gateway publishes. If the requested
-    /// backend is unavailable on the host, libwebrtc falls back to another compatible encoder.
+    /// backend is unavailable on the host, the SDK logs a warning and falls back to another
+    /// compatible encoder.
     ///
     /// If not set, or set to [`VideoEncoderBackend::Auto`], the backend is read from the
     /// `FOXGLOVE_VIDEO_ENCODER` environment variable (one of: `auto`, `software`, `hardware`,
@@ -510,8 +523,10 @@ impl Gateway {
     /// - Float64 fields are narrowed to float32 (the default kd-tree encoder cannot
     ///   encode them, and positions are narrowed regardless), keeping about seven
     ///   significant digits.
+    /// - Float16 fields are widened to float32, exactly (Draco has no 16-bit float type).
     /// - Points containing a non-finite (NaN or infinite) value in any float field —
-    ///   including a float64 value that overflows float32 — are removed: publishers
+    ///   including a float64 value that overflows float32 and a float16 NaN or infinity —
+    ///   are removed: publishers
     ///   commonly pad invalid returns with NaN, and the quantizer rejects non-finite
     ///   input, which would otherwise fail the whole cloud.
     ///

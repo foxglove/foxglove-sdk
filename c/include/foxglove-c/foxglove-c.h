@@ -173,6 +173,7 @@ enum foxglove_numeric_type
   FOXGLOVE_NUMERIC_TYPE_INT32 = 6,
   FOXGLOVE_NUMERIC_TYPE_FLOAT32 = 7,
   FOXGLOVE_NUMERIC_TYPE_FLOAT64 = 8,
+  FOXGLOVE_NUMERIC_TYPE_FLOAT16 = 9,
 };
 #ifndef __cplusplus
 #if __STDC_VERSION__ >= 202311L
@@ -459,8 +460,8 @@ typedef uint8_t foxglove_reliability;
  * The preferred backend for encoding published video tracks.
  *
  * `Auto` lets the SDK choose, and also defers to the `FOXGLOVE_VIDEO_ENCODER` environment
- * variable when set. If the requested backend is unavailable on the host, the SDK falls back
- * to another compatible encoder.
+ * variable when set. If the requested backend is unavailable on the host, the SDK logs a
+ * warning and falls back to another compatible encoder.
  */
 enum foxglove_video_encoder_backend
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -6321,6 +6322,33 @@ foxglove_error foxglove_gateway_publish_status(const struct foxglove_gateway *ga
 
 #if defined(FOXGLOVE_REMOTE_ACCESS)
 /**
+ * Sends a status message to a single connected participant.
+ *
+ * The participant is identified by the `client_id` passed to gateway callbacks. If the client is
+ * unknown or has disconnected, or there is no active session, the status is silently dropped and
+ * this function returns `FOXGLOVE_ERROR_OK`.
+ *
+ * This function may be called from within gateway callbacks, such as `on_client_advertise`.
+ *
+ * The caller may optionally provide a message ID, which can be used in a subsequent call to
+ * `foxglove_gateway_remove_status`.
+ *
+ * # Safety
+ * - `gateway` must be a valid pointer to a gateway started with `foxglove_gateway_start`.
+ * - `message` must be a valid UTF-8 string, which must remain valid for the duration of this
+ *   call.
+ * - `id` must either be NULL, or a pointer to a valid UTF-8 string, which must remain valid for
+ *   the duration of this call.
+ */
+foxglove_error foxglove_gateway_send_status(const struct foxglove_gateway *gateway,
+                                            uint32_t client_id,
+                                            foxglove_server_status_level level,
+                                            struct foxglove_string message,
+                                            const struct foxglove_string *id);
+#endif
+
+#if defined(FOXGLOVE_REMOTE_ACCESS)
+/**
  * Removes status messages from all connected participants.
  *
  * Previously published status messages are referenced by ID.
@@ -6349,14 +6377,16 @@ foxglove_error foxglove_gateway_publish_connection_graph(const struct foxglove_g
 /**
  * Initialize SDK logging with the given severity level.
  *
- * The SDK logs informational messages to stderr. Any messages below the given level are not
- * logged.
+ * The SDK logs to stderr. Messages from the SDK below the given level are not logged. Messages
+ * from its dependencies are logged at warning level or the given level, whichever is quieter,
+ * except for the bundled WebRTC library (target "libwebrtc"), which logs errors at most.
  *
  * This function should be called before other Foxglove initialization to capture output from all
  * components. Subsequent calls will have no effect.
  *
- * Log level may be overridden with the FOXGLOVE_LOG_LEVEL environment variable: "debug", "info",
- * "warn", "error", or "off". The default level is "info".
+ * The FOXGLOVE_LOG_LEVEL environment variable takes precedence over the given level. It accepts
+ * the same directives as env_logger's RUST_LOG, e.g. "debug" or "foxglove=debug,libwebrtc=warn".
+ * libwebrtc stays at error level unless a directive names it.
  *
  * Log styles (colors) may be configured with the FOXGLOVE_LOG_STYLE environment variable "never",
  * "always", or "auto" (default).
@@ -7003,6 +7033,32 @@ foxglove_error foxglove_server_publish_status(struct foxglove_websocket_server *
                                               foxglove_server_status_level level,
                                               struct foxglove_string message,
                                               const struct foxglove_string *id);
+#endif
+
+#if !defined(__wasm__)
+/**
+ * Sends a status message to a single client.
+ *
+ * The client is identified by the `client_id` passed to server callbacks. If the client is
+ * unknown or has disconnected, the status is silently dropped and this function returns
+ * `FOXGLOVE_ERROR_OK`.
+ *
+ * This function may be called from within server callbacks, such as `on_client_advertise`.
+ *
+ * The caller may optionally provide a message ID, which can be used in a subsequent call to
+ * `foxglove_server_remove_status`.
+ *
+ * # Safety
+ * - `message` must be a valid UTF-8 string, which must remain valid for the duration of this
+ *   call.
+ * - `id` must either be NULL, or a pointer to a valid UTF-8 string, which must remain valid for
+ *   the duration of this call.
+ */
+foxglove_error foxglove_server_send_status(const struct foxglove_websocket_server *server,
+                                           uint32_t client_id,
+                                           foxglove_server_status_level level,
+                                           struct foxglove_string message,
+                                           const struct foxglove_string *id);
 #endif
 
 #if !defined(__wasm__)

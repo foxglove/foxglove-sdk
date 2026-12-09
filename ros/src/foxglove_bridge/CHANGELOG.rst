@@ -2,6 +2,13 @@
 Changelog for package foxglove_bridge
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+3.7.0 (2026-12-01)
+------------------
+* Enforce ``client_topic_whitelist``; client advertisements for topics outside it are rejected with an error status. The parameter was previously ignored, so configurations with a restrictive whitelist now reject client publishing on other topics
+* Send each schema once per connection to WebSocket and remote access clients that support it
+* Allow building against a source-built SDK on platforms without a released SDK archive
+* Update Foxglove SDK version to 0.32.0
+
 3.6.3 (2026-10-21)
 ------------------
 * Remote access no longer trusts compromised eMudhra certificate intermediates

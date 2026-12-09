@@ -183,3 +183,57 @@ fn test_clone() {
     let param = unsafe { FoxgloveParameter::from_raw(dst) };
     assert_eq!(param.into_native(), make_dict_native());
 }
+
+mod value_array_capacity {
+    use super::*;
+    use crate::test_alloc::layout_mismatches;
+
+    /// Builds an array parameter through the C API, converts it to its native form, compares it
+    /// with `values`, and drops it. Returns the number of deallocations with the wrong layout.
+    fn array_param_round_trip(capacity: usize, values: &[f64]) -> usize {
+        let before = layout_mismatches();
+        let array_ptr = foxglove_parameter_value_array_create(capacity);
+        for &value in values {
+            array_insert!(array_ptr, foxglove_parameter_value_create_float64(value));
+        }
+        let value = unsafe { foxglove_parameter_value_create_array(array_ptr) };
+        let mut raw = std::ptr::null_mut();
+        let err = unsafe {
+            foxglove_parameter_create(
+                &raw mut raw,
+                "array".into(),
+                FoxgloveParameterType::Float64Array,
+                value,
+            )
+        };
+        assert_eq!(err, FoxgloveError::Ok);
+        let native = unsafe { FoxgloveParameter::from_raw(raw) }.into_native();
+        assert_eq!(native, Parameter::float64_array("array", values.to_vec()));
+        drop(native);
+        layout_mismatches() - before
+    }
+
+    #[test]
+    fn capacity_equal_to_len() {
+        assert_eq!(array_param_round_trip(2, &[1.0, 2.0]), 0);
+    }
+
+    #[test]
+    fn capacity_greater_than_len() {
+        assert_eq!(
+            array_param_round_trip(4, &[1.0]),
+            0,
+            "array freed with the wrong layout"
+        );
+    }
+
+    #[test]
+    fn capacity_grown_by_push() {
+        // Pushing past the initial capacity grows the array, usually to more than its length.
+        assert_eq!(
+            array_param_round_trip(0, &[1.0, 2.0, 3.0]),
+            0,
+            "array freed with the wrong layout"
+        );
+    }
+}
