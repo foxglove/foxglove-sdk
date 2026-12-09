@@ -154,7 +154,8 @@ The `capabilities` parameter can accept one or more of the following values.
 - `services`: Allow clients to call services
 - `connectionGraph`: Allow clients to subscribe to updates to the connection graph
 - `assets`: Allow clients to fetch assets
-- `time`: The server may publish time messages using `broadcastTime`. This can be used to sync frame state in panels like the 3D panel if the server's time disagrees with wall time.
+
+The bridge also advertises the `time` capability automatically when `use_sim_time` is `true`, and then forwards `/clock` to clients so panels like the 3D panel follow simulation time instead of wall time. `time` is not a valid value for the `capabilities` parameter.
 
 ### Diagnostic topics
 
