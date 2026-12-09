@@ -96,6 +96,8 @@ private:
   std::unique_ptr<foxglove::WebSocketServer> _server;
   std::unique_ptr<foxglove::SystemInfoPublisher> _sysinfoPublisher;
   std::unordered_map<ChannelId, foxglove::RawChannel> _channels;
+  // IDs of all ROS channels ever advertised, including removed ones
+  std::unordered_set<ChannelId> _rosChannelIds;
 
   // One shared ROS subscription per channel, reference-counted by client subscriptions
   struct CachedMessage {
