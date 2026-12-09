@@ -990,9 +990,8 @@ void FoxgloveBridge::createOrIncrementSubscriptionLocked(ChannelId channelId, Cl
   auto channelIt = _channels.find(channelId);
   if (channelIt == _channels.end()) {
     if (_rosChannelIds.count(channelId) > 0) {
-      RCLCPP_DEBUG(this->get_logger(),
-                   "Client %u subscribed to channel %" PRIu64 ", whose ROS topic no longer exists",
-                   clientId, static_cast<uint64_t>(channelId));
+      RCLCPP_ERROR(this->get_logger(), "received subscribe request for unknown channel: %" PRIu64,
+                   static_cast<uint64_t>(channelId));
     }
     return;
   }
@@ -1079,16 +1078,10 @@ void FoxgloveBridge::removeOrDecrementSubscriptionLocked(ChannelId channelId, Cl
                                                          bool isGateway) {
   auto subIt = _subscriptions.find(channelId);
   if (subIt == _subscriptions.end()) {
-    if (_channels.find(channelId) != _channels.end()) {
+    if (_rosChannelIds.count(channelId) > 0) {
       RCLCPP_ERROR(this->get_logger(),
                    "Client %u tried unsubscribing from channel %" PRIu64
                    " but no subscription exists",
-                   clientId, static_cast<uint64_t>(channelId));
-    } else if (_rosChannelIds.count(channelId) > 0) {
-      // Expected: closing a removed channel unsubscribes its clients
-      RCLCPP_DEBUG(this->get_logger(),
-                   "Client %u unsubscribed from channel %" PRIu64
-                   ", whose ROS topic no longer exists",
                    clientId, static_cast<uint64_t>(channelId));
     }
     return;
