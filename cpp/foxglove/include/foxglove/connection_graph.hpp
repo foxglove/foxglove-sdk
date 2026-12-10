@@ -19,7 +19,7 @@ namespace foxglove {
 /// or RemoteAccessGateway::publishConnectionGraph, and visualized in the Foxglove [Topic Graph
 /// panel].
 ///
-/// [Topic Graph panel]: https://docs.foxglove.dev/docs/visualization/panels/topic-graph
+/// [Topic Graph panel]: https://foxglove.dev/docs/visualization/panels/topic-graph
 class ConnectionGraph final {
   friend class WebSocketServer;
   friend class RemoteAccessGateway;

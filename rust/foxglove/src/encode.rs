@@ -27,7 +27,7 @@ mod schemars;
 /// If you need backwards-compatible schema evolution or want your data to be portable and
 /// durable across software versions, you should maintain an explicit schema using an established
 /// IDL like [protobuf]. You can then implement `Encode` manually for your generated types. See
-/// the [SDK documentation](https://docs.foxglove.dev/docs/sdk/logging-messages#logging-with-protobuf-schemas)
+/// the [SDK documentation](https://foxglove.dev/docs/sdk/logging-messages#logging-with-protobuf-schemas)
 /// for an example.
 ///
 /// [protobuf]: https://protobuf.dev/

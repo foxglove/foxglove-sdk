@@ -924,7 +924,7 @@ struct Grid {
 
   /// @brief Fields in `data`. `red`, `green`, `blue`, and `alpha` are optional for customizing the
   /// grid's color. To enable RGB color visualization in the [3D
-  /// panel](https://docs.foxglove.dev/docs/visualization/panels/3d#rgba-separate-fields-color-mode),
+  /// panel](https://foxglove.dev/docs/visualization/panels/3d#rgba-separate-fields-color-mode),
   /// include **all four** of these fields in your `fields` array:
   ///
   /// - `red` - Red channel value
@@ -2169,7 +2169,7 @@ struct RawImage {
   /// - `mono16` or `16UC1`:
   ///   - Pixel brightness is represented as 16-bit unsigned little-endian integers. Rendering of
   ///   these values is controlled in [Image panel color mode
-  ///   settings](https://docs.foxglove.dev/docs/visualization/panels/image#general).
+  ///   settings](https://foxglove.dev/docs/visualization/panels/image#general).
   ///   - `step` must be greater than or equal to `width` * 2.
   ///
   std::vector<std::byte> data;

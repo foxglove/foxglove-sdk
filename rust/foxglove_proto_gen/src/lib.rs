@@ -14,7 +14,7 @@ use regex::Regex;
 use tempfile::NamedTempFile;
 use walkdir::WalkDir;
 
-const DOC_REF: &str = "<https://docs.foxglove.dev/docs/visualization/message-schemas/introduction>";
+const DOC_REF: &str = "<https://foxglove.dev/docs/sdk/schemas>";
 
 /// Recursively builds a file descriptor set for a file descriptor and its dependencies.
 fn build_fds(
@@ -73,10 +73,24 @@ fn camel_case_to_constant_case(camel: &str) -> String {
     output
 }
 
-/// Helper function to convert `CamelCase` to `kebab-case`.
+/// Helper function to convert `CamelCase` to `kebab-case`, with digits split into their own
+/// segment to match the docs site's page slugs (e.g. `Point3InFrame` to `point-3-in-frame`).
 fn camel_case_to_kebab_case(camel: &str) -> String {
     let const_case = camel_case_to_constant_case(camel);
-    const_case.replace('_', "-").to_lowercase()
+    let mut output = String::with_capacity(const_case.len() + 2);
+    let mut prev_alpha = false;
+    for c in const_case.chars() {
+        if c.is_ascii_digit() && prev_alpha {
+            output.push('-');
+        }
+        prev_alpha = c.is_ascii_alphabetic();
+        output.push(if c == '_' {
+            '-'
+        } else {
+            c.to_ascii_lowercase()
+        });
+    }
+    output
 }
 
 /// Helper function to convert `CamelCase` to `snake_case`.
@@ -537,8 +551,8 @@ fn fix_generated_comments(out_dir: &Path) -> anyhow::Result<()> {
                     let struct_name = captures.name("struct").context("Unexpected match")?;
                     let doc_slug = camel_case_to_kebab_case(struct_name.as_str());
                     line = line.replace(
-                        "message-schemas/introduction",
-                        &format!("message-schemas/{doc_slug}"),
+                        "/docs/sdk/schemas>",
+                        &format!("/docs/sdk/schemas/{doc_slug}>"),
                     );
                     break;
                 } else if next_line.contains(DOC_REF) {

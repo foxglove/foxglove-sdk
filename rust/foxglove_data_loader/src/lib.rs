@@ -8,7 +8,7 @@
 //! Foxglove app. View the [Data Loader template] for an end-to-end example of bundling a Data
 //! Loader for use in Foxglove.
 //!
-//! [Extension API]: https://docs.foxglove.dev/docs/extensions
+//! [Extension API]: https://foxglove.dev/docs/extensions
 //! [data loader template]: https://github.com/foxglove/create-foxglove-extension/tree/main/examples/rust-data-loader-template
 //!
 //! # Example
