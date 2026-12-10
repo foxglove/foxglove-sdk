@@ -118,7 +118,7 @@ Parameters are provided to configure the behavior of the bridge. These parameter
 - **service_whitelist**: List of regular expressions ([ECMAScript grammar](https://en.cppreference.com/w/cpp/regex/ecmascript)) of whitelisted service names. Defaults to `[".*"]`.
 - **param_whitelist**: List of regular expressions ([ECMAScript grammar](https://en.cppreference.com/w/cpp/regex/ecmascript)) of whitelisted parameter names. Defaults to `[".*"]`.
 - **client_topic_whitelist**: List of regular expressions ([ECMAScript grammar](https://en.cppreference.com/w/cpp/regex/ecmascript)) of whitelisted client-published topic names, matched against the fully qualified topic name (e.g. `/cmd_vel`). Client advertisements for other topics are rejected with an error status. Defaults to `[".*"]`.
-- **capabilities**: List of supported [server capabilities](https://github.com/foxglove/ws-protocol/blob/main/docs/spec.md). Defaults to `[clientPublish,parameters,parametersSubscribe,services,connectionGraph,assets]`.
+- **capabilities**: List of supported server capabilities. Defaults to `[clientPublish,parameters,parametersSubscribe,services,connectionGraph,assets]`.
 - **asset_uri_allowlist**: List of regular expressions ([ECMAScript grammar](https://en.cppreference.com/w/cpp/regex/ecmascript)) of allowed asset URIs. Uses the [resource_retriever](https://index.ros.org/p/resource_retriever/github-ros-resource_retriever) to resolve `package://`, `file://` or `http(s)://` URIs. Note that this list should be carefully configured such that no confidential files are accidentally exposed over the websocket connection. As an extra security measure, URIs containing two consecutive dots (`..`) are disallowed as they could be used to construct URIs that would allow retrieval of confidential files if the allowlist is not configured strict enough (e.g. `package://<pkg_name>/../../../secret.txt`). Defaults to `["^package://(?:[-\w%]+/)*[-\w%]+\.(?:dae|fbx|glb|gltf|jpeg|jpg|mtl|obj|png|stl|tif|tiff|urdf|webp|xacro)$"]`.
 - **num_threads**: The number of threads to use for the ROS node executor. This controls the number of subscriptions that can be processed in parallel. 0 means one thread per CPU core. Defaults to `0`.
 - **min_qos_depth**: Minimum depth used for the QoS profile of subscriptions. Defaults to `1`. This is to set a lower limit for a subscriber's QoS depth which is computed by summing up depths of all publishers. See also [#208](https://github.com/foxglove/ros-foxglove-bridge/issues/208).
@@ -155,7 +155,7 @@ The `capabilities` parameter can accept one or more of the following values.
 - `connectionGraph`: Allow clients to subscribe to updates to the connection graph
 - `assets`: Allow clients to fetch assets
 
-The bridge also advertises the `time` capability automatically when `use_sim_time` is `true`, and then forwards `/clock` to WebSocket clients so panels like the 3D panel follow simulation time instead of wall time. Remote access clients do not get simulation time. `time` is not a valid value for the `capabilities` parameter.
+The bridge also advertises the `time` capability automatically when `use_sim_time` is `true`, and then forwards `/clock` to WebSocket clients so panels like the 3D panel follow simulation time instead of wall time. Remote access clients do not get simulation time.
 
 ### Diagnostic topics
 
