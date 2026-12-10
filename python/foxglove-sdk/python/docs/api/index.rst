@@ -333,6 +333,14 @@ foxglove.datasets.ray
    :members:
 
 
+foxglove.datasets.samples
+-------------------------
+
+.. automodule:: foxglove.datasets.samples
+   :members:
+   :exclude-members: __init__, __new__
+
+
 foxglove.datasets.torch
 -----------------------
 

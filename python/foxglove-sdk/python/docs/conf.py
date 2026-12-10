@@ -35,6 +35,7 @@ extensions: list[str] = [
 nitpicky = True
 nitpick_ignore = [
     # External types exposed by the dataset adapters have no local API pages.
+    ("py:class", "torch.utils.data.dataset.Dataset"),
     ("py:class", "torch.utils.data.dataset.IterableDataset"),
     ("py:class", "torch.Tensor"),
     ("py:class", "ray.data.dataset.Dataset"),
