@@ -1,5 +1,5 @@
-use std::collections::HashMap;
 use std::collections::hash_map::Entry;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use livekit::id::{ParticipantSid, TrackSid};
@@ -19,6 +19,8 @@ pub(super) struct RemovedSubscriptions {
     pub(super) last_unsubscribed: SmallVec<[ChannelId; 4]>,
     /// Channel IDs that lost their last video subscriber.
     pub(super) last_video_unsubscribed: SmallVec<[ChannelId; 4]>,
+    /// Lossy channel IDs that lost their last data subscriber.
+    pub(super) last_data_unsubscribed: SmallVec<[ChannelId; 4]>,
     /// Descriptors for all channels the participant was subscribed to at removal time.
     pub(super) subscribed_descriptors: SmallVec<[ChannelDescriptor; 4]>,
     /// Client channels that were advertised by the removed participant.
@@ -39,6 +41,16 @@ pub(super) struct UnsubscribeResult {
     pub(super) last_unsubscribed: SmallVec<[ChannelId; 4]>,
     /// Descriptors for all channels where this participant was actually removed.
     pub(super) actually_unsubscribed_descriptors: SmallVec<[ChannelDescriptor; 4]>,
+}
+
+/// Lossy channels whose data subscribers changed, as reported by
+/// [`ChannelRegistry::update_data_subscribers`].
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(super) struct DataSubscriberChanges {
+    /// Lossy channel IDs that gained their first data subscriber.
+    pub(super) first_subscribed: SmallVec<[ChannelId; 4]>,
+    /// Lossy channel IDs that lost their last data subscriber.
+    pub(super) last_unsubscribed: SmallVec<[ChannelId; 4]>,
 }
 
 /// Compression state for a point-cloud channel: the channel's topic plus the resolved
@@ -85,9 +97,11 @@ pub(super) struct ChannelRegistry {
     qos_profiles: HashMap<ChannelId, QosProfile>,
     /// All subscriber SIDs per channel, regardless of subscription type.
     subscriptions: HashMap<ChannelId, SmallVec<[ParticipantSid; 1]>>,
-    /// Data tracks for advertised channels.
-    /// Lifecycle follows channel advertise/unadvertise, not subscribe/unsubscribe.
+    /// Data tracks, keyed by channel ID.
     data_tracks: HashMap<ChannelId, DataTrack>,
+    /// Lossy channels with data subscribers, as of the last
+    /// [`Self::update_data_subscribers`].
+    data_subscribed: HashSet<ChannelId>,
     /// Video subscriber SIDs per channel.
     video_subscribers: HashMap<ChannelId, SmallVec<[ParticipantSid; 1]>>,
     /// Detected video input schemas for channels.
@@ -120,6 +134,7 @@ impl ChannelRegistry {
             qos_profiles: HashMap::new(),
             subscriptions: HashMap::new(),
             data_tracks: HashMap::new(),
+            data_subscribed: HashSet::new(),
             video_subscribers: HashMap::new(),
             video_schemas: HashMap::new(),
             video_publishers: HashMap::new(),
@@ -146,11 +161,13 @@ impl ChannelRegistry {
     ) -> RemovedSubscriptions {
         info!("cleaning up state for removed participant sid={sid:?}");
 
+        let mut subscribed: SmallVec<[ChannelId; 4]> = SmallVec::new();
         let mut last_unsubscribed: SmallVec<[ChannelId; 4]> = SmallVec::new();
         let mut subscribed_descriptors: SmallVec<[ChannelDescriptor; 4]> = SmallVec::new();
         for (&channel_id, subscribers) in &mut self.subscriptions {
             if let Some(pos) = subscribers.iter().position(|s| s == sid) {
                 subscribers.swap_remove(pos);
+                subscribed.push(channel_id);
                 debug_assert!(
                     self.channels.contains_key(&channel_id),
                     "Channel {channel_id:?} has subscribers but is not advertised"
@@ -175,6 +192,8 @@ impl ChannelRegistry {
             }
         });
 
+        let data_changes = self.update_data_subscribers(&subscribed);
+
         let client_channels = self
             .client_channels
             .remove(sid)
@@ -184,6 +203,7 @@ impl ChannelRegistry {
         RemovedSubscriptions {
             last_unsubscribed,
             last_video_unsubscribed,
+            last_data_unsubscribed: data_changes.last_unsubscribed,
             subscribed_descriptors,
             client_channels,
         }
@@ -284,10 +304,10 @@ impl ChannelRegistry {
 
     /// Removes an advertised channel. Returns `true` if it was present.
     ///
-    /// Does NOT remove `data_tracks` — the caller is responsible for calling
-    /// `teardown_data_track()` which removes the track and unpublishes it.
+    /// Does not remove the channel's data track; the caller is responsible for unpublishing it.
     pub fn remove_channel(&mut self, channel_id: ChannelId) -> bool {
         self.subscriptions.remove(&channel_id);
+        self.data_subscribed.remove(&channel_id);
         self.qos_profiles.remove(&channel_id);
         self.video_subscribers.remove(&channel_id);
         self.video_metadata.remove(&channel_id);
@@ -624,6 +644,29 @@ impl ChannelRegistry {
             "Video subscribers {video} must be less than or equal to total subscribers {total}"
         );
         total > video
+    }
+
+    /// Records which of `channel_ids` are lossy channels with data subscribers, and returns
+    /// those that gained their first data subscriber or lost their last one since the last
+    /// update.
+    ///
+    /// Call after changing subscriptions to `channel_ids`.
+    #[must_use]
+    pub fn update_data_subscribers(&mut self, channel_ids: &[ChannelId]) -> DataSubscriberChanges {
+        let mut changes = DataSubscriberChanges::default();
+        for &channel_id in channel_ids {
+            let subscribed = self.channels.contains_key(&channel_id)
+                && self.qos_profile(&channel_id).reliability != Reliability::Reliable
+                && self.has_data_subscribers(&channel_id);
+            if subscribed {
+                if self.data_subscribed.insert(channel_id) {
+                    changes.first_subscribed.push(channel_id);
+                }
+            } else if self.data_subscribed.remove(&channel_id) {
+                changes.last_unsubscribed.push(channel_id);
+            }
+        }
+        changes
     }
 
     /// Returns the data track for a channel if the channel has at least one data subscriber
@@ -1336,5 +1379,124 @@ mod tests {
                 .metadata
                 .contains_key("foxglove.videoSourceEncoding")
         );
+    }
+
+    #[test]
+    fn data_subscriber_changes_follow_first_and_last_data_subscriber() {
+        let mut state = ChannelRegistry::new();
+        let sid_a = make_sid("alice");
+        let sid_b = make_sid("bob");
+        let ch = make_channel("/topic");
+        state.insert_channel(&ch);
+        let ids = [ch.id()];
+
+        let _ = state.subscribe(&sid_a, &ids);
+        let changes = state.update_data_subscribers(&ids);
+        assert_eq!(changes.first_subscribed.as_slice(), &ids);
+        assert!(changes.last_unsubscribed.is_empty());
+
+        let _ = state.subscribe(&sid_b, &ids);
+        assert_eq!(state.update_data_subscribers(&ids), Default::default());
+        let _ = state.unsubscribe(&sid_a, &ids);
+        assert_eq!(state.update_data_subscribers(&ids), Default::default());
+
+        let _ = state.unsubscribe(&sid_b, &ids);
+        let changes = state.update_data_subscribers(&ids);
+        assert!(changes.first_subscribed.is_empty());
+        assert_eq!(changes.last_unsubscribed.as_slice(), &ids);
+    }
+
+    #[test]
+    fn data_subscriber_changes_skip_reliable_and_video_only_channels() {
+        let mut state = ChannelRegistry::new();
+        let sid = make_sid("alice");
+        let reliable = make_channel("/config");
+        let video = make_channel("/camera");
+        state.insert_channel(&reliable);
+        state.insert_channel(&video);
+        state.insert_qos_profile(
+            reliable.id(),
+            QosProfile::builder()
+                .reliability(Reliability::Reliable)
+                .build(),
+        );
+        let ids = [reliable.id(), video.id()];
+
+        let _ = state.subscribe(&sid, &ids);
+        let _ = state.subscribe_video(&sid, &[video.id()]);
+        assert_eq!(state.update_data_subscribers(&ids), Default::default());
+    }
+
+    #[test]
+    fn data_subscriber_changes_on_switch_between_video_and_data() {
+        let mut state = ChannelRegistry::new();
+        let sid = make_sid("alice");
+        let ch = make_channel("/camera");
+        state.insert_channel(&ch);
+        let ids = [ch.id()];
+
+        let _ = state.subscribe(&sid, &ids);
+        assert_eq!(
+            state
+                .update_data_subscribers(&ids)
+                .first_subscribed
+                .as_slice(),
+            &ids
+        );
+
+        let _ = state.subscribe(&sid, &ids);
+        let _ = state.subscribe_video(&sid, &ids);
+        assert_eq!(
+            state
+                .update_data_subscribers(&ids)
+                .last_unsubscribed
+                .as_slice(),
+            &ids
+        );
+
+        let _ = state.unsubscribe_video(&sid, &ids);
+        assert_eq!(
+            state
+                .update_data_subscribers(&ids)
+                .first_subscribed
+                .as_slice(),
+            &ids
+        );
+    }
+
+    #[test]
+    fn cleanup_reports_last_data_unsubscribed_channels() {
+        let mut state = ChannelRegistry::new();
+        let sid_a = make_sid("alice");
+        let sid_b = make_sid("bob");
+        let data = make_channel("/topic");
+        let shared = make_channel("/shared");
+        let video = make_channel("/camera");
+        for ch in [&data, &shared, &video] {
+            state.insert_channel(ch);
+        }
+        let ids = [data.id(), shared.id(), video.id()];
+
+        let _ = state.subscribe(&sid_a, &ids);
+        let _ = state.subscribe_video(&sid_a, &[video.id()]);
+        let _ = state.subscribe(&sid_b, &[shared.id()]);
+        let _ = state.update_data_subscribers(&ids);
+
+        let cleanup = state.cleanup_for_removed_participant(&sid_a);
+        assert_eq!(cleanup.last_data_unsubscribed.as_slice(), &[data.id()]);
+    }
+
+    #[test]
+    fn removed_channel_is_no_longer_data_subscribed() {
+        let mut state = ChannelRegistry::new();
+        let sid = make_sid("alice");
+        let ch = make_channel("/topic");
+        state.insert_channel(&ch);
+        let ids = [ch.id()];
+        let _ = state.subscribe(&sid, &ids);
+        let _ = state.update_data_subscribers(&ids);
+
+        assert!(state.remove_channel(ch.id()));
+        assert_eq!(state.update_data_subscribers(&ids), Default::default());
     }
 }
