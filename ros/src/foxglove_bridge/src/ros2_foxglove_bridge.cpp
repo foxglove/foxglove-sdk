@@ -672,6 +672,7 @@ void FoxgloveBridge::updateAdvertisedTopics(
       RCLCPP_INFO(this->get_logger(), "Advertising new channel %" PRIu64 " for topic \"%s\"",
                   static_cast<uint64_t>(channelId), topic.c_str());
       _channels.insert({channelId, std::move(channelResult.value())});
+      _rosChannelIds.insert(channelId);
     }
   }
 
@@ -988,8 +989,10 @@ void FoxgloveBridge::createOrIncrementSubscriptionLocked(ChannelId channelId, Cl
                                                          std::optional<SinkId> sinkId) {
   auto channelIt = _channels.find(channelId);
   if (channelIt == _channels.end()) {
-    RCLCPP_ERROR(this->get_logger(), "received subscribe request for unknown channel: %" PRIu64,
-                 static_cast<uint64_t>(channelId));
+    if (_rosChannelIds.count(channelId) > 0) {
+      RCLCPP_ERROR(this->get_logger(), "received subscribe request for unknown channel: %" PRIu64,
+                   static_cast<uint64_t>(channelId));
+    }
     return;
   }
 
@@ -1075,10 +1078,12 @@ void FoxgloveBridge::removeOrDecrementSubscriptionLocked(ChannelId channelId, Cl
                                                          bool isGateway) {
   auto subIt = _subscriptions.find(channelId);
   if (subIt == _subscriptions.end()) {
-    RCLCPP_ERROR(this->get_logger(),
-                 "Client %u tried unsubscribing from channel %" PRIu64
-                 " but no subscription exists",
-                 clientId, static_cast<uint64_t>(channelId));
+    if (_rosChannelIds.count(channelId) > 0) {
+      RCLCPP_ERROR(this->get_logger(),
+                   "Client %u tried unsubscribing from channel %" PRIu64
+                   " but no subscription exists",
+                   clientId, static_cast<uint64_t>(channelId));
+    }
     return;
   }
 
