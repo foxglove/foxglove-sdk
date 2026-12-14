@@ -67,7 +67,8 @@ impl std::fmt::Display for ChannelId {
 
 /// A channel for messages that implement [`Encode`].
 ///
-/// Channels are immutable, returned as `Arc<Channel>` and can be shared between threads.
+/// Channels are immutable and can be shared between threads. Clones are cheap and share the
+/// underlying channel.
 #[derive(Debug)]
 pub struct Channel<T: Encode> {
     inner: Arc<RawChannel>,
@@ -198,10 +199,18 @@ impl<T: Encode> Channel<T> {
     }
 }
 
+// Deriving `Clone` would require `T: Clone`.
+impl<T: Encode> Clone for Channel<T> {
+    fn clone(&self) -> Self {
+        Self::from_raw_channel(self.inner.clone())
+    }
+}
+
 #[cfg(test)]
 mod test {
     use crate::channel_builder::ChannelBuilder;
     use crate::log_sink_set::ERROR_LOGGING_MESSAGE;
+    use crate::messages::Log;
     use crate::testutil::RecordingSink;
     use crate::{Context, FoxgloveError, RawChannel, Schema, Sink};
     use std::sync::Arc;
@@ -297,6 +306,23 @@ mod test {
             messages[0].msg.is_empty(),
             "sink should receive the zero-length payload",
         );
+    }
+
+    #[test]
+    fn test_cloned_channel_logs_to_same_channel() {
+        let ctx = Context::new();
+        let recording_sink = Arc::new(RecordingSink::new());
+        assert!(ctx.add_sink(recording_sink.clone()));
+
+        let channel = ChannelBuilder::new("/topic").context(&ctx).build::<Log>();
+        let clone = channel.clone();
+        assert_eq!(clone.id(), channel.id());
+
+        clone.log(&Log::default());
+
+        let messages = recording_sink.take_messages();
+        assert_eq!(messages.len(), 1);
+        assert_eq!(messages[0].channel_id, channel.id());
     }
 
     #[traced_test]
