@@ -49,23 +49,23 @@ TEST_CASE("SystemInfoPublisher reports its channel id") {
   auto first = foxglove::SystemInfoPublisher::create(std::move(options));
   REQUIRE(first.has_value());
 
-  foxglove::SystemInfoOptions otherOptions;
-  otherOptions.context = context;
-  otherOptions.topic = "/sysinfo/b";
-  auto second = foxglove::SystemInfoPublisher::create(std::move(otherOptions));
+  foxglove::SystemInfoOptions other_options;
+  other_options.context = context;
+  other_options.topic = "/sysinfo/b";
+  auto second = foxglove::SystemInfoPublisher::create(std::move(other_options));
   REQUIRE(second.has_value());
 
-  auto& firstPub = requireValue(first);
-  auto& secondPub = requireValue(second);
-  const uint64_t firstId = firstPub.channelId();
-  REQUIRE(firstId != 0);
-  REQUIRE(secondPub.channelId() != 0);
-  REQUIRE(firstId != secondPub.channelId());
+  auto& first_pub = requireValue(first);
+  auto& second_pub = requireValue(second);
+  const uint64_t first_id = first_pub.channelId();
+  REQUIRE(first_id != 0);
+  REQUIRE(second_pub.channelId() != 0);
+  REQUIRE(first_id != second_pub.channelId());
 
   // The ID stays stable after the publisher is stopped.
-  REQUIRE(firstPub.stop() == foxglove::FoxgloveError::Ok);
-  REQUIRE(firstPub.channelId() == firstId);
-  REQUIRE(secondPub.stop() == foxglove::FoxgloveError::Ok);
+  REQUIRE(first_pub.stop() == foxglove::FoxgloveError::Ok);
+  REQUIRE(first_pub.channelId() == first_id);
+  REQUIRE(second_pub.stop() == foxglove::FoxgloveError::Ok);
 }
 
 TEST_CASE("SystemInfoPublisher with default options") {
