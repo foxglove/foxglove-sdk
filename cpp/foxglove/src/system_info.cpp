@@ -34,7 +34,12 @@ FoxgloveResult<SystemInfoPublisher> SystemInfoPublisher::create(
 }
 
 SystemInfoPublisher::SystemInfoPublisher(foxglove_system_info_publisher* impl)
-    : impl_(impl, foxglove_system_info_publisher_detach) {}
+    : impl_(impl, foxglove_system_info_publisher_detach)
+    , channel_id_(foxglove_system_info_publisher_get_channel_id(impl)) {}
+
+uint64_t SystemInfoPublisher::channelId() const noexcept {
+  return channel_id_;
+}
 
 FoxgloveError SystemInfoPublisher::stop() noexcept {
   if (auto* impl = impl_.release()) {
