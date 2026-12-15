@@ -9,7 +9,7 @@ if(POLICY CMP0024)
   set(CMAKE_POLICY_DEFAULT_CMP0024 NEW)
 endif()
 
-project(foxglove_bridge LANGUAGES CXX VERSION 3.7.0)
+project(foxglove_bridge LANGUAGES CXX VERSION 3.7.1)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -89,7 +89,7 @@ endif()
 # to point at a `make build-cpp-dist`-produced `cpp/dist` tree — the
 # ros/Makefile's FOXGLOVE_CPP_SDK_DIR variable does this for you (see
 # ros/README.md).
-set(FOXGLOVE_SDK_VERSION "0.32.0")
+set(FOXGLOVE_SDK_VERSION "0.33.0")
 
 include(FetchContent)
 if (FETCHCONTENT_SOURCE_DIR_FOXGLOVE_SDK)
@@ -99,10 +99,10 @@ if (FETCHCONTENT_SOURCE_DIR_FOXGLOVE_SDK)
 else()
   if (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR STREQUAL "aarch64")
     set(FOXGLOVE_SDK_PLATFORM "aarch64-unknown-linux-gnu")
-    set(FOXGLOVE_SDK_SHA "030ce9a7c136bf2df99d2f66c0dbbf8bc9af0098a6c4cab370b1cc69e3765e5a")
+    set(FOXGLOVE_SDK_SHA "b449b7e816887f7ff9b84ec52eaa3798b245b936a21713adf456b6a820196b02")
   elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR STREQUAL "x86_64")
     set(FOXGLOVE_SDK_PLATFORM "x86_64-unknown-linux-gnu")
-    set(FOXGLOVE_SDK_SHA "a2ab8ad8268bb08c236b35e17352fc2fef2c16d71a38a838016b53c335908d37")
+    set(FOXGLOVE_SDK_SHA "53ef1ff3be879a863aaf41f887ad777bb26328294bd72e2bf8334d4458d46ad4")
   else()
     message(FATAL_ERROR "No released Foxglove SDK for ${CMAKE_SYSTEM_PROCESSOR}-${CMAKE_SYSTEM_NAME}. Build the SDK dist from source and set FETCHCONTENT_SOURCE_DIR_FOXGLOVE_SDK (see ros/README.md).")
   endif()
