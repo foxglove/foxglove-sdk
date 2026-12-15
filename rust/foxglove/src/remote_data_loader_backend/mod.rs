@@ -20,8 +20,8 @@
 //!
 //! let (topics, schemas) = channels.into_topics_and_schemas();
 //! let source = StreamedSource {
-//!     url: "/v1/data?recordingId=demo-001".into(),
-//!     id: Some("recording-v1-demo-001".into()),
+//!     url: "/v1/data?flightId=ABC123".into(),
+//!     id: Some("flight-v1-ABC123".into()),
 //!     topics,
 //!     schemas,
 //!     start_time: DateTime::<Utc>::MIN_UTC,
@@ -29,7 +29,7 @@
 //! };
 //!
 //! let manifest = Manifest {
-//!     name: Some("Recording demo-001".into()),
+//!     name: Some("Flight ABC123".into()),
 //!     metadata: None,
 //!     sources: vec![DataSource::Streamed(source)],
 //! };

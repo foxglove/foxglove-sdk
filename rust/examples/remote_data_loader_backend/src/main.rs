@@ -16,14 +16,14 @@
 //! cargo run -p example_remote_data_loader_backend
 //! ```
 //!
-//! Get a manifest for a specific recording:
+//! Get a manifest for a specific flight:
 //! ```sh
-//! curl "http://localhost:8080/v1/manifest?recordingId=demo-001&startTime=2024-01-01T00:00:00Z&endTime=2024-01-02T00:00:00Z"
+//! curl "http://localhost:8080/v1/manifest?flightId=ABC123&startTime=2024-01-01T00:00:00Z&endTime=2024-01-02T00:00:00Z"
 //! ```
 //!
 //! Stream MCAP data:
 //! ```sh
-//! curl "http://localhost:8080/v1/data?recordingId=demo-001&startTime=2024-01-01T00:00:00Z&endTime=2024-01-02T00:00:00Z" --output data.mcap
+//! curl "http://localhost:8080/v1/data?flightId=ABC123&startTime=2024-01-01T00:00:00Z&endTime=2024-01-02T00:00:00Z" --output data.mcap
 //! ```
 //!
 //! Verify the MCAP file (requires mcap CLI):
@@ -61,25 +61,25 @@ const DATA_ROUTE: &str = "/v1/data";
 /// Deserialized from the query parameters in the incoming HTTP request.
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct RecordingParams {
-    recording_id: String,
+struct FlightParams {
+    flight_id: String,
     start_time: DateTime<Utc>,
     end_time: DateTime<Utc>,
 }
 
-/// Check the bearer token to see if the user is authorized to access the recording.
-fn check_auth(_headers: &HeaderMap, _params: &RecordingParams) -> Result<(), StatusCode> {
+/// Check the bearer token to see if the user is authorized to access the flight.
+fn check_auth(_headers: &HeaderMap, _params: &FlightParams) -> Result<(), StatusCode> {
     // EXAMPLE ONLY: REPLACE THIS WITH A REAL AUTH CHECK.
     Ok(())
 }
 
 /// Handler for `GET /v1/manifest`.
 ///
-/// Builds a manifest describing the channels and schemas available for the requested recording.
+/// Builds a manifest describing the channels and schemas available for the requested flight.
 ///
 /// The user **MUST** be authorized to read all sources returned in the manifest. Do not rely
 /// on authorization checks on individual sources, because they may not be called for cached data.
-async fn manifest_handler(headers: HeaderMap, Query(params): Query<RecordingParams>) -> Response {
+async fn manifest_handler(headers: HeaderMap, Query(params): Query<FlightParams>) -> Response {
     if let Err(status) = check_auth(&headers, &params) {
         return status.into_response();
     }
@@ -98,7 +98,7 @@ async fn manifest_handler(headers: HeaderMap, Query(params): Query<RecordingPara
         //
         // Here we reuse the query string to make sure we don't forget any parameters. We also
         // include a version number we increment whenever we change the data handler.
-        id: Some(format!("recording-v1-{query}")),
+        id: Some(format!("flight-v1-{query}")),
         topics,
         schemas,
         start_time: params.start_time,
@@ -106,9 +106,9 @@ async fn manifest_handler(headers: HeaderMap, Query(params): Query<RecordingPara
     };
 
     let manifest = Manifest {
-        name: Some(format!("Recording {}", params.recording_id)),
+        name: Some(format!("Flight {}", params.flight_id)),
         metadata: Some(serde_json::Map::from_iter([
-            ("recording_id".into(), serde_json::json!(params.recording_id)),
+            ("flight_id".into(), serde_json::json!(params.flight_id)),
             ("sample_rate_hz".into(), serde_json::json!(1)),
         ])),
         sources: vec![DataSource::Streamed(source)],
@@ -119,8 +119,8 @@ async fn manifest_handler(headers: HeaderMap, Query(params): Query<RecordingPara
 
 /// Handler for `GET /v1/data`.
 ///
-/// Streams MCAP data for the requested recording. The response body is a stream of MCAP bytes.
-async fn data_handler(headers: HeaderMap, Query(params): Query<RecordingParams>) -> Response {
+/// Streams MCAP data for the requested flight. The response body is a stream of MCAP bytes.
+async fn data_handler(headers: HeaderMap, Query(params): Query<FlightParams>) -> Response {
     if let Err(status) = check_auth(&headers, &params) {
         return status.into_response();
     }
@@ -132,8 +132,11 @@ async fn data_handler(headers: HeaderMap, Query(params): Query<RecordingParams>)
 
     // Spawn a task to stream data asynchronously rather than buffering it all up front.
     tokio::spawn(async move {
-        // The example generates data. A real backend would query a database or other storage.
-        tracing::info!(recording_id = %params.recording_id, "streaming data");
+        // In this example, we query a simulated dataset, but in a real implementation you would
+        // probably query a database or other storage.
+        //
+        // This simulated dataset consists of messages emitted every second from the Unix epoch.
+        tracing::info!(flight_id = %params.flight_id, "streaming data");
 
         // Generate one message per second.
         const INTERVAL: chrono::TimeDelta = chrono::TimeDelta::seconds(1);

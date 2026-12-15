@@ -17,7 +17,7 @@ fn main() -> ExitCode {
 
     let manifest_url = format!(
         "http://{BIND_ADDR}/v1/manifest\
-         ?recordingId=demo-001\
+         ?flightId=TEST123\
          &startTime=2024-01-01T00:00:00Z\
          &endTime=2024-01-01T00:00:05Z"
     )

@@ -17,15 +17,15 @@
 ///   ./example_remote_data_loader_backend
 /// @endcode
 ///
-/// Get a manifest for a specific recording:
+/// Get a manifest for a specific flight:
 /// @code{.sh}
-///   curl "http://localhost:8081/v1/manifest?recordingId=demo-001&startTime=2024-01-01T00:00:00Z\
+///   curl "http://localhost:8081/v1/manifest?flightId=ABC123&startTime=2024-01-01T00:00:00Z\
 ///     &endTime=2024-01-02T00:00:00Z"
 /// @endcode
 ///
 /// Stream MCAP data:
 /// @code{.sh}
-///   curl --output data.mcap "http://localhost:8081/v1/data?recordingId=demo-001\
+///   curl --output data.mcap "http://localhost:8081/v1/data?flightId=ABC123\
 ///     &startTime=2024-01-01T00:00:00Z&endTime=2024-01-02T00:00:00Z"
 /// @endcode
 ///
@@ -85,19 +85,19 @@ static constexpr const char* kDataRoute = "/v1/data";
 static constexpr int kPort = 8081;
 
 // ============================================================================
-// Recording parameters (parsed from query parameters)
+// Flight parameters (parsed from query parameters)
 // ============================================================================
 
-struct RecordingParams {
-  std::string recording_id;
+struct FlightParams {
+  std::string flight_id;
   system_clock::time_point start_time;
   system_clock::time_point end_time;
 
   /// Build a query string for these parameters.
   [[nodiscard]] std::string toQueryString() const {
     std::string q;
-    q += "recordingId=";
-    q += httplib::encode_uri_component(recording_id);
+    q += "flightId=";
+    q += httplib::encode_uri_component(flight_id);
     q += "&startTime=";
     q += httplib::encode_uri_component(formatIso8601(start_time));
     q += "&endTime=";
@@ -106,12 +106,12 @@ struct RecordingParams {
   }
 };
 
-/// Parse recording parameters from the request query string.
+/// Parse flight parameters from the request query string.
 /// Returns the parsed parameters, or nullopt after setting a 400 response if invalid.
-std::optional<RecordingParams> requireRecordingParams(
+std::optional<FlightParams> requireFlightParams(
   const httplib::Request& req, httplib::Response& res
 ) {
-  if (!req.has_param("recordingId") || !req.has_param("startTime") || !req.has_param("endTime")) {
+  if (!req.has_param("flightId") || !req.has_param("startTime") || !req.has_param("endTime")) {
     res.status = 400;
     res.set_content("Missing required query parameters", "text/plain");
     return std::nullopt;
@@ -123,8 +123,8 @@ std::optional<RecordingParams> requireRecordingParams(
     res.set_content("Invalid timestamp format", "text/plain");
     return std::nullopt;
   }
-  RecordingParams params;
-  params.recording_id = req.get_param_value("recordingId");
+  FlightParams params;
+  params.flight_id = req.get_param_value("flightId");
   params.start_time = *start;
   params.end_time = *end;
   return params;
@@ -134,10 +134,10 @@ std::optional<RecordingParams> requireRecordingParams(
 // Auth
 // ============================================================================
 
-/// Check the bearer token to see if the user is authorized to access the recording.
+/// Check the bearer token to see if the user is authorized to access the flight.
 /// Returns true if the request is authorized; sets a 401 response and returns false otherwise.
 bool requireAuth(
-  const httplib::Request& /*req*/, const RecordingParams& /*params*/, httplib::Response& /*res*/
+  const httplib::Request& /*req*/, const FlightParams& /*params*/, httplib::Response& /*res*/
 ) {
   // EXAMPLE ONLY: REPLACE THIS WITH A REAL AUTH CHECK.
   return true;
@@ -149,12 +149,12 @@ bool requireAuth(
 
 /// Handler for `GET /v1/manifest`.
 ///
-/// Builds a manifest describing the channels and schemas available for the requested recording.
+/// Builds a manifest describing the channels and schemas available for the requested flight.
 ///
 /// The user **MUST** be authorized to read all sources returned in the manifest. Do not rely
 /// on authorization checks on individual sources, because they may not be called for cached data.
 void manifestHandler(const httplib::Request& req, httplib::Response& res) {
-  auto params = requireRecordingParams(req, res);
+  auto params = requireFlightParams(req, res);
   if (!params) {
     return;
   }
@@ -177,16 +177,16 @@ void manifestHandler(const httplib::Request& req, httplib::Response& res) {
   //
   // Here we reuse the query string to make sure we don't forget any parameters. We also
   // include a version number we increment whenever we change the data handler.
-  source.id = "recording-v1-" + query;
+  source.id = "flight-v1-" + query;
   source.topics = std::move(channels.topics);
   source.schemas = std::move(channels.schemas);
   source.start_time = formatIso8601(params->start_time);
   source.end_time = formatIso8601(params->end_time);
 
   rdl::Manifest manifest;
-  manifest.name = "Recording " + params->recording_id;
+  manifest.name = "Flight " + params->flight_id;
   manifest.metadata = nlohmann::json::object_t{
-    {"recording_id", params->recording_id},
+    {"flight_id", params->flight_id},
     {"sample_rate_hz", 1},
   };
   manifest.sources = {std::move(source)};
@@ -196,9 +196,9 @@ void manifestHandler(const httplib::Request& req, httplib::Response& res) {
 
 /// Handler for `GET /v1/data`.
 ///
-/// Streams MCAP data for the requested recording. The response body is a stream of MCAP bytes.
+/// Streams MCAP data for the requested flight. The response body is a stream of MCAP bytes.
 void dataHandler(const httplib::Request& req, httplib::Response& res) {
-  auto params = requireRecordingParams(req, res);
+  auto params = requireFlightParams(req, res);
   if (!params) {
     return;
   }
@@ -260,13 +260,13 @@ void dataHandler(const httplib::Request& req, httplib::Response& res) {
       }
       auto channel = std::move(channel_result.value());
 
-      // In this example, we query a generated dataset, but in a real implementation you would
+      // In this example, we query a simulated dataset, but in a real implementation you would
       // probably query a database or other storage. Because the CustomWriter sends data directly
       // to the client, you can iterate over a database cursor here and the client will receive
       // data incrementally as MCAP chunks are flushed.
       //
-      // This generated dataset consists of messages emitted every second from the Unix epoch.
-      std::cerr << "[remote_data_loader_backend] streaming data for recording " << params.recording_id
+      // This simulated dataset consists of messages emitted every second from the Unix epoch.
+      std::cerr << "[remote_data_loader_backend] streaming data for flight " << params.flight_id
                 << "\n";
 
       auto start = std::max(params.start_time, system_clock::time_point{});
