@@ -186,10 +186,11 @@ void manifestHandler(const httplib::Request& req, httplib::Response& res) {
 
   rdl::Manifest manifest;
   manifest.name = "Flight " + params->flight_id;
-  manifest.metadata_json = nlohmann::json{
+  const nlohmann::json metadata{
     {"flight_id", params->flight_id},
     {"sample_rate_hz", 1},
-  }.dump();
+  };
+  manifest.metadata_json = metadata.dump();
   manifest.sources = {std::move(source)};
 
   res.set_content(rdl::toJsonString(manifest), "application/json");
