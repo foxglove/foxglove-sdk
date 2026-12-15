@@ -4,6 +4,9 @@ expression: manifest
 ---
 {
   "name": "Test Source",
+  "metadata": {
+    "calibrated": true
+  },
   "sources": [
     {
       "url": "/v1/data",

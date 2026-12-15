@@ -107,6 +107,13 @@ async fn manifest_handler(headers: HeaderMap, Query(params): Query<FlightParams>
 
     let manifest = Manifest {
         name: Some(format!("Flight {}", params.flight_id)),
+        metadata: Some(
+            [
+                ("flight_id".into(), serde_json::json!(params.flight_id)),
+                ("simulated".into(), serde_json::json!(true)),
+            ]
+            .into(),
+        ),
         sources: vec![DataSource::Streamed(source)],
     };
 

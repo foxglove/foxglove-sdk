@@ -83,6 +83,10 @@
         ]
       }
     },
+    "metadata": {
+      "type": "object",
+      "description": "Recording metadata to display in Foxglove."
+    },
     "name": {
       "type": "string",
       "description": "A human-readable name to associate with this recording."

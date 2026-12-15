@@ -100,6 +100,7 @@ struct StreamedSource {
 /// rdl::Manifest manifest;
 /// manifest.name = "Flight ABC123";
 /// manifest.sources = {std::move(source)};
+/// manifest.metadata = nlohmann::json::object_t{{"flight_id", "ABC123"}, {"simulated", true}};
 ///
 /// std::string json_str = rdl::toJsonString(manifest);
 /// @endcode
@@ -108,6 +109,8 @@ struct Manifest {
   std::optional<std::string> name;
   /// @brief Data sources in this manifest.
   std::vector<StreamedSource> sources;
+  /// @brief Recording metadata to display in Foxglove.
+  std::optional<nlohmann::json::object_t> metadata;
 };
 
 // ============================================================================
@@ -118,7 +121,6 @@ struct Manifest {
 ///
 /// The output conforms to the Foxglove remote data loader manifest JSON schema.
 inline std::string toJsonString(const Manifest& m) {
-  // Use nlohmann/json internally without exposing it in the public API.
   using Json = nlohmann::json;
 
   auto topic_to_json = [](const Topic& t) -> Json {
@@ -172,6 +174,9 @@ inline std::string toJsonString(const Manifest& m) {
   };
   if (m.name.has_value()) {
     j["name"] = *m.name;
+  }
+  if (m.metadata.has_value()) {
+    j["metadata"] = *m.metadata;
   }
   return j.dump();
 }
