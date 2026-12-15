@@ -264,9 +264,6 @@ if(BUILD_TESTING)
   enable_strict_compiler_warnings(message_definition_cache_test)
 endif()
 
-install(FILES include/foxglove_bridge/ros2_foxglove_bridge.hpp
-  DESTINATION include/${PROJECT_NAME}/
-)
 install(TARGETS foxglove_bridge_component
   ARCHIVE DESTINATION lib
   LIBRARY DESTINATION lib
@@ -285,8 +282,4 @@ install(TARGETS foxglove_bridge
 install(DIRECTORY launch
   DESTINATION share/${PROJECT_NAME}/
 )
-install(FILES include/foxglove_bridge/utils.hpp
-  DESTINATION include/${PROJECT_NAME}/
-)
-ament_export_libraries(foxglove_bridge_component)
 ament_package()
