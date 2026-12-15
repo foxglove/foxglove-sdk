@@ -235,7 +235,7 @@ impl LocationFixPositionCovarianceType {
 /// :param head_diameter: Diameter of the arrow head
 /// :param color: Color of the arrow
 ///
-/// See https://docs.foxglove.dev/docs/visualization/message-schemas/arrow-primitive
+/// See https://foxglove.dev/docs/sdk/schemas/arrow-primitive
 #[pyclass(from_py_object, module = "foxglove.messages")]
 #[derive(Clone)]
 pub(crate) struct ArrowPrimitive(pub(crate) foxglove::messages::ArrowPrimitive);
@@ -354,7 +354,7 @@ impl From<ArrowPrimitive> for foxglove::messages::ArrowPrimitive {
 ///     This holds for both images of a stereo pair.
 ///     
 ///
-/// See https://docs.foxglove.dev/docs/visualization/message-schemas/camera-calibration
+/// See https://foxglove.dev/docs/sdk/schemas/camera-calibration
 #[pyclass(from_py_object, module = "foxglove.messages")]
 #[derive(Clone)]
 pub(crate) struct CameraCalibration(pub(crate) foxglove::messages::CameraCalibration);
@@ -439,7 +439,7 @@ impl From<CameraCalibration> for foxglove::messages::CameraCalibration {
 /// :param outline_color: Outline color
 /// :param metadata: Additional user-provided metadata associated with this annotation. Keys must be unique.
 ///
-/// See https://docs.foxglove.dev/docs/visualization/message-schemas/circle-annotation
+/// See https://foxglove.dev/docs/sdk/schemas/circle-annotation
 #[pyclass(from_py_object, module = "foxglove.messages")]
 #[derive(Clone)]
 pub(crate) struct CircleAnnotation(pub(crate) foxglove::messages::CircleAnnotation);
@@ -518,7 +518,7 @@ impl From<CircleAnnotation> for foxglove::messages::CircleAnnotation {
 /// :param b: Blue value between 0 and 1
 /// :param a: Alpha value between 0 and 1
 ///
-/// See https://docs.foxglove.dev/docs/visualization/message-schemas/color
+/// See https://foxglove.dev/docs/sdk/schemas/color
 #[pyclass(from_py_object, module = "foxglove.messages")]
 #[derive(Clone)]
 pub(crate) struct Color(pub(crate) foxglove::messages::Color);
@@ -586,7 +586,7 @@ impl From<Color> for foxglove::messages::Color {
 ///       - These formats have the same requirements as the corresponding `g726-*` formats, except codewords use the opposite bit-packing order specified for AAL2.
 /// :param format: Format of the audio data. See the `data` field description for supported values. Consumers may support a subset of these formats.
 ///
-/// See https://docs.foxglove.dev/docs/visualization/message-schemas/compressed-audio
+/// See https://foxglove.dev/docs/sdk/schemas/compressed-audio
 #[pyclass(from_py_object, module = "foxglove.messages")]
 #[derive(Clone)]
 pub(crate) struct CompressedAudio(pub(crate) foxglove::messages::CompressedAudio);
@@ -647,7 +647,7 @@ impl From<CompressedAudio> for foxglove::messages::CompressedAudio {
 ///     
 ///     Supported values: `jpeg`, `png`, `webp`, `avif`
 ///
-/// See https://docs.foxglove.dev/docs/visualization/message-schemas/compressed-image
+/// See https://foxglove.dev/docs/sdk/schemas/compressed-image
 #[pyclass(from_py_object, module = "foxglove.messages")]
 #[derive(Clone)]
 pub(crate) struct CompressedImage(pub(crate) foxglove::messages::CompressedImage);
@@ -715,7 +715,7 @@ impl From<CompressedImage> for foxglove::messages::CompressedImage {
 ///     
 ///     Supported values: `draco` (`Google Draco <https://google.github.io/draco/>`__).
 ///
-/// See https://docs.foxglove.dev/docs/visualization/message-schemas/compressed-point-cloud
+/// See https://foxglove.dev/docs/sdk/schemas/compressed-point-cloud
 #[pyclass(from_py_object, module = "foxglove.messages")]
 #[derive(Clone)]
 pub(crate) struct CompressedPointCloud(pub(crate) foxglove::messages::CompressedPointCloud);
@@ -810,7 +810,7 @@ impl From<CompressedPointCloud> for foxglove::messages::CompressedPointCloud {
 ///     
 ///     Note: compressed video support is subject to hardware limitations and patent licensing, so not all encodings may be supported on all platforms. See more about `H.265 support <https://caniuse.com/hevc>`__, `VP9 support <https://caniuse.com/webm>`__, and `AV1 support <https://caniuse.com/av1>`__.
 ///
-/// See https://docs.foxglove.dev/docs/visualization/message-schemas/compressed-video
+/// See https://foxglove.dev/docs/sdk/schemas/compressed-video
 #[pyclass(from_py_object, module = "foxglove.messages")]
 #[derive(Clone)]
 pub(crate) struct CompressedVideo(pub(crate) foxglove::messages::CompressedVideo);
@@ -876,7 +876,7 @@ impl From<CompressedVideo> for foxglove::messages::CompressedVideo {
 /// :param top_scale: 0-1, ratio of the diameter of the cylinder's top face (max z) to the top of the bounding box
 /// :param color: Color of the cylinder
 ///
-/// See https://docs.foxglove.dev/docs/visualization/message-schemas/cylinder-primitive
+/// See https://foxglove.dev/docs/sdk/schemas/cylinder-primitive
 #[pyclass(from_py_object, module = "foxglove.messages")]
 #[derive(Clone)]
 pub(crate) struct CylinderPrimitive(pub(crate) foxglove::messages::CylinderPrimitive);
@@ -940,7 +940,7 @@ impl From<CylinderPrimitive> for foxglove::messages::CylinderPrimitive {
 /// :param size: Size of the cube along each axis
 /// :param color: Color of the cube
 ///
-/// See https://docs.foxglove.dev/docs/visualization/message-schemas/cube-primitive
+/// See https://foxglove.dev/docs/sdk/schemas/cube-primitive
 #[pyclass(from_py_object, module = "foxglove.messages")]
 #[derive(Clone)]
 pub(crate) struct CubePrimitive(pub(crate) foxglove::messages::CubePrimitive);
@@ -996,7 +996,7 @@ impl From<CubePrimitive> for foxglove::messages::CubePrimitive {
 /// :param end_time: Event end time (inclusive)
 /// :param metadata: Additional key-value metadata. Keys must be unique.
 ///
-/// See https://docs.foxglove.dev/docs/visualization/message-schemas/event
+/// See https://foxglove.dev/docs/sdk/schemas/event
 #[pyclass(from_py_object, module = "foxglove.messages")]
 #[derive(Clone)]
 pub(crate) struct Event(pub(crate) foxglove::messages::Event);
@@ -1066,7 +1066,7 @@ impl From<Event> for foxglove::messages::Event {
 /// :param translation: Translation component of the transform, representing the position of the child frame's origin in the parent frame.
 /// :param rotation: Rotation component of the transform, representing the orientation of the child frame in the parent frame
 ///
-/// See https://docs.foxglove.dev/docs/visualization/message-schemas/frame-transform
+/// See https://foxglove.dev/docs/sdk/schemas/frame-transform
 #[pyclass(from_py_object, module = "foxglove.messages")]
 #[derive(Clone)]
 pub(crate) struct FrameTransform(pub(crate) foxglove::messages::FrameTransform);
@@ -1132,7 +1132,7 @@ impl From<FrameTransform> for foxglove::messages::FrameTransform {
 ///
 /// :param transforms: Array of transforms
 ///
-/// See https://docs.foxglove.dev/docs/visualization/message-schemas/frame-transforms
+/// See https://foxglove.dev/docs/sdk/schemas/frame-transforms
 #[pyclass(from_py_object, module = "foxglove.messages")]
 #[derive(Clone)]
 pub(crate) struct FrameTransforms(pub(crate) foxglove::messages::FrameTransforms);
@@ -1185,7 +1185,7 @@ impl From<FrameTransforms> for foxglove::messages::FrameTransforms {
 ///
 /// :param geojson: GeoJSON data encoded as a UTF-8 string
 ///
-/// See https://docs.foxglove.dev/docs/visualization/message-schemas/geo-json
+/// See https://foxglove.dev/docs/sdk/schemas/geo-json
 #[pyclass(from_py_object, module = "foxglove.messages")]
 #[derive(Clone)]
 pub(crate) struct GeoJson(pub(crate) foxglove::messages::GeoJson);
@@ -1238,7 +1238,7 @@ impl From<GeoJson> for foxglove::messages::GeoJson {
 /// :param row_stride: Number of bytes between rows in `data`
 /// :param cell_stride: Number of bytes between cells within a row in `data`
 /// :param fields: Fields in `data`. `red`, `green`, `blue`, and `alpha` are optional for customizing the grid's color.
-///     To enable RGB color visualization in the `3D panel <https://docs.foxglove.dev/docs/visualization/panels/3d#rgba-separate-fields-color-mode>`__, include **all four** of these fields in your `fields` array:
+///     To enable RGB color visualization in the `3D panel <https://foxglove.dev/docs/visualization/panels/3d#rgba-separate-fields-color-mode>`__, include **all four** of these fields in your `fields` array:
 ///     
 ///     - `red` - Red channel value
 ///     - `green` - Green channel value
@@ -1281,7 +1281,7 @@ impl From<GeoJson> for foxglove::messages::GeoJson {
 ///     - y = i / row_stride * cell_size.y
 ///     - x = (i % row_stride) / cell_stride * cell_size.x
 ///
-/// See https://docs.foxglove.dev/docs/visualization/message-schemas/grid
+/// See https://foxglove.dev/docs/sdk/schemas/grid
 #[pyclass(from_py_object, module = "foxglove.messages")]
 #[derive(Clone)]
 pub(crate) struct Grid(pub(crate) foxglove::messages::Grid);
@@ -1378,7 +1378,7 @@ impl From<Grid> for foxglove::messages::Grid {
 ///     - y = (i % slice_stride) / row_stride * cell_size.y
 ///     - x = (i % row_stride) / cell_stride * cell_size.x
 ///
-/// See https://docs.foxglove.dev/docs/visualization/message-schemas/voxel-grid
+/// See https://foxglove.dev/docs/sdk/schemas/voxel-grid
 #[pyclass(from_py_object, module = "foxglove.messages")]
 #[derive(Clone)]
 pub(crate) struct VoxelGrid(pub(crate) foxglove::messages::VoxelGrid);
@@ -1470,7 +1470,7 @@ impl From<VoxelGrid> for foxglove::messages::VoxelGrid {
 /// :param texts: Text annotations
 /// :param metadata: Additional user-provided metadata associated with the image annotations. Keys must be unique within this object. Per-annotation metadata takes precedence over these values.
 ///
-/// See https://docs.foxglove.dev/docs/visualization/message-schemas/image-annotations
+/// See https://foxglove.dev/docs/sdk/schemas/image-annotations
 #[pyclass(from_py_object, module = "foxglove.messages")]
 #[derive(Clone)]
 pub(crate) struct ImageAnnotations(pub(crate) foxglove::messages::ImageAnnotations);
@@ -1552,7 +1552,7 @@ impl From<ImageAnnotations> for foxglove::messages::ImageAnnotations {
 /// :param acceleration: Joint acceleration. Rad/s² for revolute joints, m/s² for prismatic joints.
 /// :param effort: Joint effort (force or torque). Nm for revolute joints, N for prismatic joints.
 ///
-/// See https://docs.foxglove.dev/docs/visualization/message-schemas/joint-state
+/// See https://foxglove.dev/docs/sdk/schemas/joint-state
 #[pyclass(from_py_object, module = "foxglove.messages")]
 #[derive(Clone)]
 pub(crate) struct JointState(pub(crate) foxglove::messages::JointState);
@@ -1613,7 +1613,7 @@ impl From<JointState> for foxglove::messages::JointState {
 /// :param timestamp: Timestamp of the joint states
 /// :param joints: Joint states
 ///
-/// See https://docs.foxglove.dev/docs/visualization/message-schemas/joint-states
+/// See https://foxglove.dev/docs/sdk/schemas/joint-states
 #[pyclass(from_py_object, module = "foxglove.messages")]
 #[derive(Clone)]
 pub(crate) struct JointStates(pub(crate) foxglove::messages::JointStates);
@@ -1671,7 +1671,7 @@ impl From<JointStates> for foxglove::messages::JointStates {
 /// :param key: Key
 /// :param value: Value
 ///
-/// See https://docs.foxglove.dev/docs/visualization/message-schemas/key-value-pair
+/// See https://foxglove.dev/docs/sdk/schemas/key-value-pair
 #[pyclass(from_py_object, module = "foxglove.messages")]
 #[derive(Clone)]
 pub(crate) struct KeyValuePair(pub(crate) foxglove::messages::KeyValuePair);
@@ -1730,7 +1730,7 @@ impl From<KeyValuePair> for foxglove::messages::KeyValuePair {
 /// :param ranges: Distance of detections from origin; assumed to be at equally-spaced angles between `start_angle` and `end_angle`
 /// :param intensities: Intensity of detections
 ///
-/// See https://docs.foxglove.dev/docs/visualization/message-schemas/laser-scan
+/// See https://foxglove.dev/docs/sdk/schemas/laser-scan
 #[pyclass(from_py_object, module = "foxglove.messages")]
 #[derive(Clone)]
 pub(crate) struct LaserScan(pub(crate) foxglove::messages::LaserScan);
@@ -1809,7 +1809,7 @@ impl From<LaserScan> for foxglove::messages::LaserScan {
 ///     
 ///     If omitted or empty, indexing will not be used. This default behavior is equivalent to specifying [0, 1, ..., N-1] for the indices (where N is the number of `points` provided).
 ///
-/// See https://docs.foxglove.dev/docs/visualization/message-schemas/line-primitive
+/// See https://foxglove.dev/docs/sdk/schemas/line-primitive
 #[pyclass(from_py_object, module = "foxglove.messages")]
 #[derive(Clone)]
 pub(crate) struct LinePrimitive(pub(crate) foxglove::messages::LinePrimitive);
@@ -1902,7 +1902,7 @@ impl From<LinePrimitive> for foxglove::messages::LinePrimitive {
 /// :param color: Color used to visualize the location
 /// :param metadata: Additional user-provided metadata associated with the location fix. Keys must be unique.
 ///
-/// See https://docs.foxglove.dev/docs/visualization/message-schemas/location-fix
+/// See https://foxglove.dev/docs/sdk/schemas/location-fix
 #[pyclass(from_py_object, module = "foxglove.messages")]
 #[derive(Clone)]
 pub(crate) struct LocationFix(pub(crate) foxglove::messages::LocationFix);
@@ -1990,7 +1990,7 @@ impl From<LocationFix> for foxglove::messages::LocationFix {
 ///
 /// :param fixes: An array of location fixes
 ///
-/// See https://docs.foxglove.dev/docs/visualization/message-schemas/location-fixes
+/// See https://foxglove.dev/docs/sdk/schemas/location-fixes
 #[pyclass(from_py_object, module = "foxglove.messages")]
 #[derive(Clone)]
 pub(crate) struct LocationFixes(pub(crate) foxglove::messages::LocationFixes);
@@ -2048,7 +2048,7 @@ impl From<LocationFixes> for foxglove::messages::LocationFixes {
 /// :param file: Filename
 /// :param line: Line number in the file
 ///
-/// See https://docs.foxglove.dev/docs/visualization/message-schemas/log
+/// See https://foxglove.dev/docs/sdk/schemas/log
 #[pyclass(from_py_object, module = "foxglove.messages")]
 #[derive(Clone)]
 pub(crate) struct Log(pub(crate) foxglove::messages::Log);
@@ -2112,7 +2112,7 @@ impl From<Log> for foxglove::messages::Log {
 /// :param type: Type of deletion action to perform
 /// :param id: Identifier which must match if `type` is `MATCHING_ID`.
 ///
-/// See https://docs.foxglove.dev/docs/visualization/message-schemas/scene-entity-deletion
+/// See https://foxglove.dev/docs/sdk/schemas/scene-entity-deletion
 #[pyclass(from_py_object, module = "foxglove.messages")]
 #[derive(Clone)]
 pub(crate) struct SceneEntityDeletion(pub(crate) foxglove::messages::SceneEntityDeletion);
@@ -2179,7 +2179,7 @@ impl From<SceneEntityDeletion> for foxglove::messages::SceneEntityDeletion {
 /// :param texts: Text primitives
 /// :param models: Model primitives
 ///
-/// See https://docs.foxglove.dev/docs/visualization/message-schemas/scene-entity
+/// See https://foxglove.dev/docs/sdk/schemas/scene-entity
 #[pyclass(from_py_object, module = "foxglove.messages")]
 #[derive(Clone)]
 pub(crate) struct SceneEntity(pub(crate) foxglove::messages::SceneEntity);
@@ -2309,7 +2309,7 @@ impl From<SceneEntity> for foxglove::messages::SceneEntity {
 /// :param deletions: Scene entities to delete
 /// :param entities: Scene entities to add or replace
 ///
-/// See https://docs.foxglove.dev/docs/visualization/message-schemas/scene-update
+/// See https://foxglove.dev/docs/sdk/schemas/scene-update
 #[pyclass(from_py_object, module = "foxglove.messages")]
 #[derive(Clone)]
 pub(crate) struct SceneUpdate(pub(crate) foxglove::messages::SceneUpdate);
@@ -2379,7 +2379,7 @@ impl From<SceneUpdate> for foxglove::messages::SceneUpdate {
 /// :param media_type: [Media type](https://developer.mozilla.org/en-US/docs/Web/HTTP/Basics_of_HTTP/MIME_types) of embedded model (e.g. `model/gltf-binary`). Required if `data` is provided instead of `url`. Overrides the inferred media type if `url` is provided.
 /// :param data: Embedded model. One of `url` or `data` should be non-empty. If `data` is non-empty, `media_type` must be set to indicate the type of the data.
 ///
-/// See https://docs.foxglove.dev/docs/visualization/message-schemas/model-primitive
+/// See https://foxglove.dev/docs/sdk/schemas/model-primitive
 #[pyclass(from_py_object, module = "foxglove.messages")]
 #[derive(Clone)]
 pub(crate) struct ModelPrimitive(pub(crate) foxglove::messages::ModelPrimitive);
@@ -2461,7 +2461,7 @@ impl From<ModelPrimitive> for foxglove::messages::ModelPrimitive {
 /// :param velocity_covariance: Row-major 6x6 covariance matrix (vx, vy, vz, angular rate about x, angular rate about y, angular rate about z). Set to zero if unknown.
 /// :param metadata: Additional user-provided metadata associated with the odometry message. Keys must be unique.
 ///
-/// See https://docs.foxglove.dev/docs/visualization/message-schemas/odometry
+/// See https://foxglove.dev/docs/sdk/schemas/odometry
 #[pyclass(from_py_object, module = "foxglove.messages")]
 #[derive(Clone)]
 pub(crate) struct Odometry(pub(crate) foxglove::messages::Odometry);
@@ -2543,7 +2543,7 @@ impl From<Odometry> for foxglove::messages::Odometry {
 /// :param offset: Byte offset from start of data buffer
 /// :param type: Type of data in the field. Integers are stored using little-endian byte order.
 ///
-/// See https://docs.foxglove.dev/docs/visualization/message-schemas/packed-element-field
+/// See https://foxglove.dev/docs/sdk/schemas/packed-element-field
 #[pyclass(from_py_object, module = "foxglove.messages")]
 #[derive(Clone)]
 pub(crate) struct PackedElementField(pub(crate) foxglove::messages::PackedElementField);
@@ -2598,7 +2598,7 @@ impl From<PackedElementField> for foxglove::messages::PackedElementField {
 /// :param x: x coordinate position
 /// :param y: y coordinate position
 ///
-/// See https://docs.foxglove.dev/docs/visualization/message-schemas/point2
+/// See https://foxglove.dev/docs/sdk/schemas/point-2
 #[pyclass(from_py_object, module = "foxglove.messages")]
 #[derive(Clone)]
 pub(crate) struct Point2(pub(crate) foxglove::messages::Point2);
@@ -2645,7 +2645,7 @@ impl From<Point2> for foxglove::messages::Point2 {
 /// :param y: y coordinate position
 /// :param z: z coordinate position
 ///
-/// See https://docs.foxglove.dev/docs/visualization/message-schemas/point3
+/// See https://foxglove.dev/docs/sdk/schemas/point-3
 #[pyclass(from_py_object, module = "foxglove.messages")]
 #[derive(Clone)]
 pub(crate) struct Point3(pub(crate) foxglove::messages::Point3);
@@ -2695,7 +2695,7 @@ impl From<Point3> for foxglove::messages::Point3 {
 /// :param frame_id: Frame of reference for point position
 /// :param point: Point in 3D space
 ///
-/// See https://docs.foxglove.dev/docs/visualization/message-schemas/point3-in-frame
+/// See https://foxglove.dev/docs/sdk/schemas/point-3-in-frame
 #[pyclass(from_py_object, module = "foxglove.messages")]
 #[derive(Clone)]
 pub(crate) struct Point3InFrame(pub(crate) foxglove::messages::Point3InFrame);
@@ -2754,7 +2754,7 @@ impl From<Point3InFrame> for foxglove::messages::Point3InFrame {
 /// :param fields: Fields in `data`. At least 2 coordinate fields from `x`, `y`, and `z` are required for each point's position; `red`, `green`, `blue`, and `alpha` are optional for customizing each point's color.
 /// :param data: Point data, interpreted using `fields`
 ///
-/// See https://docs.foxglove.dev/docs/visualization/message-schemas/point-cloud
+/// See https://foxglove.dev/docs/sdk/schemas/point-cloud
 #[pyclass(from_py_object, module = "foxglove.messages")]
 #[derive(Clone)]
 pub(crate) struct PointCloud(pub(crate) foxglove::messages::PointCloud);
@@ -2835,7 +2835,7 @@ impl From<PointCloud> for foxglove::messages::PointCloud {
 /// :param thickness: Stroke thickness in pixels
 /// :param metadata: Additional user-provided metadata associated with this annotation. Keys must be unique.
 ///
-/// See https://docs.foxglove.dev/docs/visualization/message-schemas/points-annotation
+/// See https://foxglove.dev/docs/sdk/schemas/points-annotation
 #[pyclass(from_py_object, module = "foxglove.messages")]
 #[derive(Clone)]
 pub(crate) struct PointsAnnotation(pub(crate) foxglove::messages::PointsAnnotation);
@@ -2923,7 +2923,7 @@ impl From<PointsAnnotation> for foxglove::messages::PointsAnnotation {
 /// :param position: Point denoting position in 3D space
 /// :param orientation: Quaternion denoting orientation in 3D space
 ///
-/// See https://docs.foxglove.dev/docs/visualization/message-schemas/pose
+/// See https://foxglove.dev/docs/sdk/schemas/pose
 #[pyclass(from_py_object, module = "foxglove.messages")]
 #[derive(Clone)]
 pub(crate) struct Pose(pub(crate) foxglove::messages::Pose);
@@ -2976,7 +2976,7 @@ impl From<Pose> for foxglove::messages::Pose {
 /// :param frame_id: Frame of reference for pose position and orientation
 /// :param pose: Pose in 3D space
 ///
-/// See https://docs.foxglove.dev/docs/visualization/message-schemas/pose-in-frame
+/// See https://foxglove.dev/docs/sdk/schemas/pose-in-frame
 #[pyclass(from_py_object, module = "foxglove.messages")]
 #[derive(Clone)]
 pub(crate) struct PoseInFrame(pub(crate) foxglove::messages::PoseInFrame);
@@ -3032,7 +3032,7 @@ impl From<PoseInFrame> for foxglove::messages::PoseInFrame {
 /// :param frame_id: Frame of reference for pose position and orientation
 /// :param poses: Poses in 3D space
 ///
-/// See https://docs.foxglove.dev/docs/visualization/message-schemas/poses-in-frame
+/// See https://foxglove.dev/docs/sdk/schemas/poses-in-frame
 #[pyclass(from_py_object, module = "foxglove.messages")]
 #[derive(Clone)]
 pub(crate) struct PosesInFrame(pub(crate) foxglove::messages::PosesInFrame);
@@ -3093,7 +3093,7 @@ impl From<PosesInFrame> for foxglove::messages::PosesInFrame {
 /// :param z: z value
 /// :param w: w value
 ///
-/// See https://docs.foxglove.dev/docs/visualization/message-schemas/quaternion
+/// See https://foxglove.dev/docs/sdk/schemas/quaternion
 #[pyclass(from_py_object, module = "foxglove.messages")]
 #[derive(Clone)]
 pub(crate) struct Quaternion(pub(crate) foxglove::messages::Quaternion);
@@ -3157,7 +3157,7 @@ impl From<Quaternion> for foxglove::messages::Quaternion {
 /// :param sample_rate: Sample rate in Hz. This must be greater than zero.
 /// :param number_of_channels: Number of channels in the audio block. This must be greater than zero.
 ///
-/// See https://docs.foxglove.dev/docs/visualization/message-schemas/raw-audio
+/// See https://foxglove.dev/docs/sdk/schemas/raw-audio
 #[pyclass(from_py_object, module = "foxglove.messages")]
 #[derive(Clone)]
 pub(crate) struct RawAudio(pub(crate) foxglove::messages::RawAudio);
@@ -3287,11 +3287,11 @@ impl From<RawAudio> for foxglove::messages::RawAudio {
 ///       - Pixel brightness is represented as unsigned 8-bit integers.
 ///       - `step` must be greater than or equal to `width`.
 ///     - `mono16` or `16UC1`:
-///       - Pixel brightness is represented as 16-bit unsigned little-endian integers. Rendering of these values is controlled in `Image panel color mode settings <https://docs.foxglove.dev/docs/visualization/panels/image#general>`__.
+///       - Pixel brightness is represented as 16-bit unsigned little-endian integers. Rendering of these values is controlled in `Image panel color mode settings <https://foxglove.dev/docs/visualization/panels/image#general>`__.
 ///       - `step` must be greater than or equal to `width` * 2.
 ///     
 ///
-/// See https://docs.foxglove.dev/docs/visualization/message-schemas/raw-image
+/// See https://foxglove.dev/docs/sdk/schemas/raw-image
 #[pyclass(from_py_object, module = "foxglove.messages")]
 #[derive(Clone)]
 pub(crate) struct RawImage(pub(crate) foxglove::messages::RawImage);
@@ -3365,7 +3365,7 @@ impl From<RawImage> for foxglove::messages::RawImage {
 /// :param size: Size (diameter) of the sphere along each axis
 /// :param color: Color of the sphere
 ///
-/// See https://docs.foxglove.dev/docs/visualization/message-schemas/sphere-primitive
+/// See https://foxglove.dev/docs/sdk/schemas/sphere-primitive
 #[pyclass(from_py_object, module = "foxglove.messages")]
 #[derive(Clone)]
 pub(crate) struct SpherePrimitive(pub(crate) foxglove::messages::SpherePrimitive);
@@ -3426,7 +3426,7 @@ impl From<SpherePrimitive> for foxglove::messages::SpherePrimitive {
 /// :param background_color: Background fill color
 /// :param metadata: Additional user-provided metadata associated with this annotation. Keys must be unique.
 ///
-/// See https://docs.foxglove.dev/docs/visualization/message-schemas/text-annotation
+/// See https://foxglove.dev/docs/sdk/schemas/text-annotation
 #[pyclass(from_py_object, module = "foxglove.messages")]
 #[derive(Clone)]
 pub(crate) struct TextAnnotation(pub(crate) foxglove::messages::TextAnnotation);
@@ -3507,7 +3507,7 @@ impl From<TextAnnotation> for foxglove::messages::TextAnnotation {
 /// :param color: Color of the text
 /// :param text: Text
 ///
-/// See https://docs.foxglove.dev/docs/visualization/message-schemas/text-primitive
+/// See https://foxglove.dev/docs/sdk/schemas/text-primitive
 #[pyclass(from_py_object, module = "foxglove.messages")]
 #[derive(Clone)]
 pub(crate) struct TextPrimitive(pub(crate) foxglove::messages::TextPrimitive);
@@ -3582,7 +3582,7 @@ impl From<TextPrimitive> for foxglove::messages::TextPrimitive {
 ///     
 ///     If omitted or empty, indexing will not be used. This default behavior is equivalent to specifying [0, 1, ..., N-1] for the indices (where N is the number of `points` provided).
 ///
-/// See https://docs.foxglove.dev/docs/visualization/message-schemas/triangle-list-primitive
+/// See https://foxglove.dev/docs/sdk/schemas/triangle-list-primitive
 #[pyclass(from_py_object, module = "foxglove.messages")]
 #[derive(Clone)]
 pub(crate) struct TriangleListPrimitive(pub(crate) foxglove::messages::TriangleListPrimitive);
@@ -3653,7 +3653,7 @@ impl From<TriangleListPrimitive> for foxglove::messages::TriangleListPrimitive {
 /// :param x: x component
 /// :param y: y component
 ///
-/// See https://docs.foxglove.dev/docs/visualization/message-schemas/vector2
+/// See https://foxglove.dev/docs/sdk/schemas/vector-2
 #[pyclass(from_py_object, module = "foxglove.messages")]
 #[derive(Clone)]
 pub(crate) struct Vector2(pub(crate) foxglove::messages::Vector2);
@@ -3700,7 +3700,7 @@ impl From<Vector2> for foxglove::messages::Vector2 {
 /// :param y: y component
 /// :param z: z component
 ///
-/// See https://docs.foxglove.dev/docs/visualization/message-schemas/vector3
+/// See https://foxglove.dev/docs/sdk/schemas/vector-3
 #[pyclass(from_py_object, module = "foxglove.messages")]
 #[derive(Clone)]
 pub(crate) struct Vector3(pub(crate) foxglove::messages::Vector3);

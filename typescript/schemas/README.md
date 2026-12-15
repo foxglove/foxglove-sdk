@@ -10,7 +10,7 @@ npm install @foxglove/schemas
 
 ## Usage
 
-For a list of available schemas, see https://docs.foxglove.dev/docs/visualization/message-schemas/introduction
+For a list of available schemas, see https://foxglove.dev/docs/sdk/schemas
 
 ```ts
 import type { CompressedImage } from '@foxglove/schemas';

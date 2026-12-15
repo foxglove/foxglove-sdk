@@ -3,7 +3,7 @@ Foxglove SDK documentation
 
 Version: |release|
 
-The official `Foxglove <https://docs.foxglove.dev/docs>`_ SDK for C++.
+The official `Foxglove <https://foxglove.dev/docs>`_ SDK for C++.
 
 This library provides support for integrating with the Foxglove platform. It can be used to log
 events to local `MCAP <https://mcap.dev/>`_ files, a local WebSocket server, or a remote access
@@ -18,7 +18,7 @@ compile the SDK source as part of your build process. The SDK assumes C++17 or n
 Download the library, source, and header files for your platform from the
 `SDK release <https://github.com/foxglove/foxglove-sdk/releases?q=sdk&expanded=true>`_ assets.
 
-For a hands-on walk-through using CMake, see https://docs.foxglove.dev/docs/sdk/example?lang=cpp.
+For a hands-on walk-through using CMake, see https://foxglove.dev/docs/sdk/example?lang=cpp.
 
 Overview
 --------

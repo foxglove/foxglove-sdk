@@ -6,7 +6,7 @@ This crate provides support for integrating with the Foxglove platform. It can b
 events to local [MCAP] files or a local visualization server that communicates with the
 Foxglove app.
 
-[Foxglove]: https://docs.foxglove.dev/
+[Foxglove]: https://foxglove.dev/docs
 [MCAP]: https://mcap.dev/
 
 # Get Started

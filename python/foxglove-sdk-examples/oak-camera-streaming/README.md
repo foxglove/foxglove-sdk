@@ -51,7 +51,7 @@ The script follows three steps, in the same order as the code.
 
 ### 1. Create a Foxglove channel per stream
 
-The Foxglove SDK ships typed channels for its [well-known schemas](https://docs.foxglove.dev/docs/sdk/schemas) — images, calibration, transforms — which the Foxglove app knows how to visualize out of the box:
+The Foxglove SDK ships typed channels for its [well-known schemas](https://foxglove.dev/docs/sdk/schemas) — images, calibration, transforms — which the Foxglove app knows how to visualize out of the box:
 
 ```python
 points_channel = PointCloudChannel(topic="/oak/points")
@@ -109,6 +109,6 @@ Foxglove supports a fixed set of distortion models. DepthAI's `Perspective` is O
 ## Going further
 
 - For remote viewing, see the [`remote-access`](../remote-access) example — the SDK can transcode video inline for you. On-device encoding (`dai.node.VideoEncoder` → `foxglove.CompressedVideo`) is another option if you want to cut bandwidth before the host.
-- See the [Foxglove SDK docs](https://docs.foxglove.dev/docs/sdk/introduction) and [DepthAI v3 examples](https://docs.luxonis.com/software-v3/depthai/examples/) for both halves of the integration.
+- See the [Foxglove SDK docs](https://foxglove.dev/docs/sdk) and [DepthAI v3 examples](https://docs.luxonis.com/software-v3/depthai/examples/) for both halves of the integration.
 
 **Note:** the repo's `yarn run-python-sdk-examples` CI script skips this folder because it requires a physical OAK camera.

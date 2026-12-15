@@ -12,7 +12,7 @@ Download and extract the latest `foxglove_data_loader-v0.x.x-cpp-wasm32-unknown-
 from the [Releases](https://github.com/foxglove/foxglove-sdk/releases) page. This contains:
 
 1. The include-only library required to implement the data loader interface, in `include/foxglove_data_loader`
-2. A limited subset of the [Foxglove C++ SDK](../README.md), which includes [Foxglove Schema](https://docs.foxglove.dev/docs/sdk/schemas)
+2. A limited subset of the [Foxglove C++ SDK](../README.md), which includes [Foxglove Schema](https://foxglove.dev/docs/sdk/schemas)
    struct definitions and serialization functionality.
 
 ### Build with the SDK

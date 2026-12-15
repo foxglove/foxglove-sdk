@@ -40,7 +40,7 @@ impl ChannelBuilder {
     ///
     /// This is required for [`RawChannel`], but not for [`Channel`] (it's provided by the
     /// [`Encode`] trait for [`Channel`].) Foxglove supports several well-known message encodings:
-    /// <https://docs.foxglove.dev/docs/visualization/message-schemas/introduction>
+    /// <https://foxglove.dev/docs/sdk/schemas>
     pub fn message_encoding(mut self, encoding: impl Into<String>) -> Self {
         self.message_encoding = Some(encoding.into());
         self

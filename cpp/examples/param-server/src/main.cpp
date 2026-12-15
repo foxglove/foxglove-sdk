@@ -13,7 +13,7 @@
  * synchronization is required.
  *
  * View and edit parameters from a Parameters panel in Foxglove:
- * https://docs.foxglove.dev/docs/visualization/panels/parameters
+ * https://foxglove.dev/docs/visualization/panels/parameters
  */
 
 #include <foxglove/foxglove.hpp>

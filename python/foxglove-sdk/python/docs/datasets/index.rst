@@ -47,7 +47,7 @@ takes one batch of video frames from the ``/camera`` topic:
 The `dataset-training example
 <https://github.com/foxglove/foxglove-sdk/tree/main/python/foxglove-sdk-examples/dataset-training>`__
 is a complete script for PyTorch and Ray. The product docs have a `training how-to
-<https://docs.foxglove.dev/docs/data/datasets/training>`__.
+<https://foxglove.dev/docs/data/datasets/training>`__.
 
 In a notebook, DataLoader workers that start with the ``spawn`` or ``forkserver`` method cannot
 load a ``read_episode`` function that is defined in a notebook cell, and iteration raises a
@@ -101,8 +101,8 @@ Reference
 ---------
 
 For guides on building datasets and training with them, see the `Datasets documentation
-<https://docs.foxglove.dev/docs/data/datasets>`__.
+<https://foxglove.dev/docs/data/datasets>`__.
 
 Every function and class is documented in the :doc:`API Reference <../api/index>`, which also
 covers the dataset and episode methods of the :doc:`foxglove-client package <../api/client>`.
-The REST API reference is at https://docs.foxglove.dev/api.
+The REST API reference is at https://foxglove.dev/docs/api.

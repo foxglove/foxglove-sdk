@@ -3,7 +3,7 @@
 Data Loaders are an experimental [Extension API] that allow you to support more file formats in
 Foxglove. You build a Data Loader as a Foxglove Extension using WASM.
 
-[Extension API]: https://docs.foxglove.dev/docs/extensions
+[Extension API]: https://foxglove.dev/docs/extensions
 
 # Example
 
@@ -91,4 +91,4 @@ For a more complete example, check out the [rust-data-loader][] example in the
 
 [rust-data-loader]: https://github.com/foxglove/create-foxglove-extension/tree/main/examples
 [create-foxglove-extension]: https://github.com/foxglove/create-foxglove-extension
-[foxglove extension]: https://docs.foxglove.dev/docs/visualization/extensions/introduction
+[foxglove extension]: https://foxglove.dev/docs/extensions
