@@ -4,7 +4,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_constant::ConstBool;
 use serde_with::{base64::Base64, serde_as};
-use std::{collections::BTreeMap, num::NonZeroU16};
+use std::num::NonZeroU16;
 
 /// Manifest of data sources.
 #[derive(Debug, Deserialize, Serialize, Default)]
@@ -15,7 +15,7 @@ pub struct Manifest {
     pub name: Option<String>,
     /// Recording metadata to display in Foxglove.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub metadata: Option<BTreeMap<String, serde_json::Value>>,
+    pub metadata: Option<serde_json::Map<String, serde_json::Value>>,
     /// Data sources in this manifest.
     pub sources: Vec<DataSource>,
 }
