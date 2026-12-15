@@ -96,6 +96,10 @@ private:
   std::unique_ptr<foxglove::WebSocketServer> _server;
   std::unique_ptr<foxglove::SystemInfoPublisher> _sysinfoPublisher;
   std::unordered_map<ChannelId, foxglove::RawChannel> _channels;
+  // Channels on the server context that do not proxy a ROS topic (for example, the SDK's system
+  // info channel). Their data is sourced elsewhere, so client subscriptions to them need no ROS
+  // subscription. Guarded by _subscriptionsMutex.
+  std::unordered_set<ChannelId> _nonRosChannelIds;
 
   // One shared ROS subscription per channel, reference-counted by client subscriptions
   struct CachedMessage {

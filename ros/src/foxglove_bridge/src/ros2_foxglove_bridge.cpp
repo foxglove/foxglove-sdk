@@ -297,11 +297,15 @@ FoxgloveBridge::FoxgloveBridge(const rclcpp::NodeOptions& options)
     sysinfoOptions.topic = this->get_parameter(PARAM_SYSINFO_TOPIC).as_string();
     sysinfoOptions.refresh_interval =
       std::chrono::milliseconds(this->get_parameter(PARAM_SYSINFO_REFRESH_INTERVAL).as_int());
+    // Hold the subscriptions lock while the channel is created and recorded, so that a client
+    // can't subscribe to it before the bridge knows it doesn't proxy a ROS topic.
+    std::lock_guard<std::mutex> lock(_subscriptionsMutex);
     auto maybeSysinfo = foxglove::SystemInfoPublisher::create(std::move(sysinfoOptions));
     if (!maybeSysinfo.has_value()) {
       RCLCPP_WARN(this->get_logger(), "Couldn't start system info publisher: %s",
                   foxglove::strerror(maybeSysinfo.error()));
     } else {
+      _nonRosChannelIds.insert(maybeSysinfo.value().channelId());
       _sysinfoPublisher =
         std::make_unique<foxglove::SystemInfoPublisher>(std::move(maybeSysinfo.value()));
     }
@@ -986,6 +990,11 @@ void FoxgloveBridge::createOrIncrementSubscription(ChannelId channelId, ClientId
 void FoxgloveBridge::createOrIncrementSubscriptionLocked(ChannelId channelId, ClientId clientId,
                                                          bool isGateway,
                                                          std::optional<SinkId> sinkId) {
+  if (_nonRosChannelIds.count(channelId) != 0) {
+    // Doesn't proxy a ROS topic, so there is no ROS subscription to create.
+    return;
+  }
+
   auto channelIt = _channels.find(channelId);
   if (channelIt == _channels.end()) {
     RCLCPP_ERROR(this->get_logger(), "received subscribe request for unknown channel: %" PRIu64,
@@ -1073,6 +1082,11 @@ void FoxgloveBridge::removeOrDecrementSubscription(ChannelId channelId, ClientId
 
 void FoxgloveBridge::removeOrDecrementSubscriptionLocked(ChannelId channelId, ClientId clientId,
                                                          bool isGateway) {
+  if (_nonRosChannelIds.count(channelId) != 0) {
+    // Doesn't proxy a ROS topic, so there is no ROS subscription to release.
+    return;
+  }
+
   auto subIt = _subscriptions.find(channelId);
   if (subIt == _subscriptions.end()) {
     RCLCPP_ERROR(this->get_logger(),
