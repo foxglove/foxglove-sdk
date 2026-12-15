@@ -7,9 +7,10 @@
 /// @ref foxglove::remote_data_loader_backend::StreamedSource with the resulting topics and schemas.
 /// See @ref foxglove::remote_data_loader_backend::Manifest for a full example.
 ///
-/// @note This header requires [nlohmann/json](https://github.com/nlohmann/json) and
-/// [tobiaslocker/base64](https://github.com/tobiaslocker/base64) to be available on the include
-/// path.
+/// @note This header requires [nlohmann/json](https://github.com/nlohmann/json) for the inline
+/// manifest serializer and [tobiaslocker/base64](https://github.com/tobiaslocker/base64) for schema
+/// encoding. Both libraries must be available on the include path. Callers can supply metadata as
+/// JSON text from any serializer.
 
 #include <foxglove/schema.hpp>
 
