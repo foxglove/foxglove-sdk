@@ -2,6 +2,12 @@
 Changelog for package foxglove_bridge
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+3.7.1 (2026-12-15)
+------------------
+* Fix errors being logged when a client subscribes to or unsubscribes from the system info channel
+* The launch file now defaults ``max_qos_depth`` to 25, matching the node's default and the README
+* Update Foxglove SDK version to 0.33.0
+
 3.7.0 (2026-12-01)
 ------------------
 * Enforce ``client_topic_whitelist``; client advertisements for topics outside it are rejected with an error status. The parameter was previously ignored, so configurations with a restrictive whitelist now reject client publishing on other topics
