@@ -85,7 +85,7 @@
     },
     "metadata": {
       "type": "object",
-      "description": "Recording metadata to display in Foxglove."
+      "description": "Metadata associated with this recording."
     },
     "name": {
       "type": "string",

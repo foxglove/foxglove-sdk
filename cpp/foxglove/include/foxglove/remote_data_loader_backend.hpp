@@ -109,7 +109,7 @@ struct Manifest {
   std::optional<std::string> name;
   /// @brief Data sources in this manifest.
   std::vector<StreamedSource> sources;
-  /// @brief Recording metadata to display in Foxglove.
+  /// @brief Metadata associated with this recording.
   std::optional<nlohmann::json::object_t> metadata;
 };
 

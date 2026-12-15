@@ -13,7 +13,7 @@ pub struct Manifest {
     /// Human-readable display name for this manifest.
     #[serde(default)]
     pub name: Option<String>,
-    /// Recording metadata to display in Foxglove.
+    /// Metadata associated with this recording.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub metadata: Option<serde_json::Map<String, serde_json::Value>>,
     /// Data sources in this manifest.
