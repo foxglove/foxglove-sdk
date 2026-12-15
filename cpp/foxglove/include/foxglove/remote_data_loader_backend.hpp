@@ -90,17 +90,20 @@ struct StreamedSource {
 /// channels.insert<foxglove::messages::Vector3>("/demo");
 ///
 /// rdl::StreamedSource source;
-/// source.url = "/v1/data?flightId=ABC123";
-/// source.id = "flight-v1-ABC123";
+/// source.url = "/v1/data?recordingId=demo-001";
+/// source.id = "recording-v1-demo-001";
 /// source.topics = std::move(channels.topics);
 /// source.schemas = std::move(channels.schemas);
 /// source.start_time = "2024-01-01T00:00:00Z";
 /// source.end_time = "2024-01-02T00:00:00Z";
 ///
 /// rdl::Manifest manifest;
-/// manifest.name = "Flight ABC123";
+/// manifest.name = "Recording demo-001";
 /// manifest.sources = {std::move(source)};
-/// manifest.metadata = nlohmann::json::object_t{{"flight_id", "ABC123"}, {"simulated", true}};
+/// manifest.metadata = nlohmann::json::object_t{
+///   {"recording_id", "demo-001"},
+///   {"sample_rate_hz", 1},
+/// };
 ///
 /// std::string json_str = rdl::toJsonString(manifest);
 /// @endcode
