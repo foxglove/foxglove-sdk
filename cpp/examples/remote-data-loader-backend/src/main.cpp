@@ -41,6 +41,7 @@
 #include <foxglove/remote_data_loader_backend.hpp>
 
 #include <date/date.h>
+#include <nlohmann/json.hpp>
 
 #include <algorithm>
 #include <cerrno>
@@ -185,10 +186,10 @@ void manifestHandler(const httplib::Request& req, httplib::Response& res) {
 
   rdl::Manifest manifest;
   manifest.name = "Flight " + params->flight_id;
-  manifest.metadata = nlohmann::json::object_t{
+  manifest.metadata_json = nlohmann::json{
     {"flight_id", params->flight_id},
     {"sample_rate_hz", 1},
-  };
+  }.dump();
   manifest.sources = {std::move(source)};
 
   res.set_content(rdl::toJsonString(manifest), "application/json");

@@ -21,6 +21,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 /// The foxglove namespace.
@@ -100,10 +101,7 @@ struct StreamedSource {
 /// rdl::Manifest manifest;
 /// manifest.name = "Flight ABC123";
 /// manifest.sources = {std::move(source)};
-/// manifest.metadata = nlohmann::json::object_t{
-///   {"flight_id", "ABC123"},
-///   {"sample_rate_hz", 1},
-/// };
+/// manifest.metadata_json = R"({"flight_id":"ABC123","sample_rate_hz":1})";
 ///
 /// std::string json_str = rdl::toJsonString(manifest);
 /// @endcode
@@ -112,8 +110,8 @@ struct Manifest {
   std::optional<std::string> name;
   /// @brief Data sources in this manifest.
   std::vector<StreamedSource> sources;
-  /// @brief Metadata associated with this recording.
-  std::optional<nlohmann::json::object_t> metadata;
+  /// @brief Metadata associated with this recording, encoded as a JSON object.
+  std::optional<std::string> metadata_json;
 };
 
 // ============================================================================
@@ -123,6 +121,8 @@ struct Manifest {
 /// @brief Serialize a Manifest to a JSON string.
 ///
 /// The output conforms to the Foxglove remote data loader manifest JSON schema.
+///
+/// @throws std::invalid_argument if metadata_json is present and is not a valid JSON object.
 inline std::string toJsonString(const Manifest& m) {
   using Json = nlohmann::json;
 
@@ -178,8 +178,12 @@ inline std::string toJsonString(const Manifest& m) {
   if (m.name.has_value()) {
     j["name"] = *m.name;
   }
-  if (m.metadata.has_value()) {
-    j["metadata"] = *m.metadata;
+  if (m.metadata_json.has_value()) {
+    auto metadata = Json::parse(*m.metadata_json, nullptr, false);
+    if (!metadata.is_object()) {
+      throw std::invalid_argument("Manifest metadata_json must be a valid JSON object");
+    }
+    j["metadata"] = std::move(metadata);
   }
   return j.dump();
 }
