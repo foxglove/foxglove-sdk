@@ -9,8 +9,7 @@
 ///
 /// @note This header requires [nlohmann/json](https://github.com/nlohmann/json) for the inline
 /// manifest serializer and [tobiaslocker/base64](https://github.com/tobiaslocker/base64) for schema
-/// encoding. Both libraries must be available on the include path. Callers can supply metadata as
-/// JSON text from any serializer.
+/// encoding. Both libraries must be available on the include path.
 
 #include <foxglove/schema.hpp>
 
@@ -111,7 +110,10 @@ struct Manifest {
   std::optional<std::string> name;
   /// @brief Data sources in this manifest.
   std::vector<StreamedSource> sources;
-  /// @brief Metadata associated with this recording, encoded as a JSON object.
+  /// @brief Metadata associated with this recording. The string must contain a JSON object.
+  ///
+  /// JSON text lets callers use their own serializer and keeps this field's type stable if the SDK
+  /// changes JSON libraries.
   std::optional<std::string> metadata_json;
 };
 
@@ -125,6 +127,7 @@ struct Manifest {
 ///
 /// @throws std::invalid_argument if metadata_json is present and is not a valid JSON object.
 inline std::string toJsonString(const Manifest& m) {
+  // Keep nlohmann/json types out of public C++ declarations.
   using Json = nlohmann::json;
 
   auto topic_to_json = [](const Topic& t) -> Json {
