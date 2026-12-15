@@ -3,35 +3,30 @@
 #include <catch2/catch_test_macros.hpp>
 #include <nlohmann/json.hpp>
 
-#include <stdexcept>
+#include <vector>
 
 namespace rdl = foxglove::remote_data_loader_backend;
 
-TEST_CASE("Remote data loader serializes manifest metadata as an optional object") {
+TEST_CASE("Remote data loader serializes optional named metadata records") {
   rdl::Manifest manifest;
 
-  SECTION("Includes the object when present") {
-    manifest.metadata_json = R"({"sample_rate_hz":1,"labels":["demo"]})";
+  SECTION("Includes named records with string values when present") {
+    manifest.metadata = std::vector<rdl::Metadata>{
+      {"Flight", {{"flight_id", "ABC123"}}},
+      {"Recorder", {{"sample_rate_hz", "1"}}},
+    };
     const auto serialized = nlohmann::json::parse(rdl::toJsonString(manifest));
+    const auto expected = nlohmann::json::parse(R"([
+      {"name": "Flight", "metadata": {"flight_id": "ABC123"}},
+      {"name": "Recorder", "metadata": {"sample_rate_hz": "1"}}
+    ])");
 
-    REQUIRE(serialized.at("metadata") == nlohmann::json::parse(*manifest.metadata_json));
+    REQUIRE(serialized.at("metadata") == expected);
   }
 
   SECTION("Omits metadata when absent") {
     const auto serialized = nlohmann::json::parse(rdl::toJsonString(manifest));
 
     REQUIRE_FALSE(serialized.contains("metadata"));
-  }
-
-  SECTION("Rejects malformed JSON") {
-    manifest.metadata_json = "{";
-
-    REQUIRE_THROWS_AS(rdl::toJsonString(manifest), std::invalid_argument);
-  }
-
-  SECTION("Rejects valid JSON that is not an object") {
-    manifest.metadata_json = "[1,2]";
-
-    REQUIRE_THROWS_AS(rdl::toJsonString(manifest), std::invalid_argument);
   }
 }

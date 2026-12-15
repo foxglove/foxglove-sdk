@@ -84,8 +84,19 @@
       }
     },
     "metadata": {
-      "type": "object",
-      "description": "Metadata associated with this recording."
+      "type": "array",
+      "description": "Metadata associated with this recording.",
+      "items": {
+        "type": "object",
+        "required": ["name", "metadata"],
+        "properties": {
+          "name": { "type": "string" },
+          "metadata": {
+            "type": "object",
+            "additionalProperties": { "type": "string" }
+          }
+        }
+      }
     },
     "name": {
       "type": "string",

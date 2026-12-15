@@ -149,10 +149,10 @@ mod tests {
 
         let manifest = Manifest {
             name: Some("Test Source".into()),
-            metadata: Some(serde_json::Map::from_iter([(
-                "calibrated".into(),
-                serde_json::json!(true),
-            )])),
+            metadata: Some(vec![MetadataRecord {
+                name: "Camera".into(),
+                metadata: [("calibrated".into(), "true".into())].into(),
+            }]),
             sources: vec![DataSource::Streamed(source)],
         };
 

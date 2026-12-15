@@ -4,9 +4,14 @@ expression: manifest
 ---
 {
   "name": "Test Source",
-  "metadata": {
-    "calibrated": true
-  },
+  "metadata": [
+    {
+      "name": "Camera",
+      "metadata": {
+        "calibrated": "true"
+      }
+    }
+  ],
   "sources": [
     {
       "url": "/v1/data",
