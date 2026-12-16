@@ -27,6 +27,6 @@ TEST_CASE("Remote data loader serializes optional named metadata records") {
   SECTION("Omits metadata when absent") {
     const auto serialized = nlohmann::json::parse(rdl::toJsonString(manifest));
 
-    REQUIRE_FALSE(serialized.contains("metadata"));
+    REQUIRE(serialized.count("metadata") == 0);
   }
 }
