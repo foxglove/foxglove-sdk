@@ -37,13 +37,6 @@ export const DISTROS: Record<string, Distro> = {
       { os: "ubuntu", codename: "noble", arch: "arm64", jenkins: "unv8_uNv8" },
     ],
   },
-  kilted: {
-    prefix: "K",
-    targets: [
-      { os: "ubuntu", codename: "noble", arch: "amd64", jenkins: "uN64" },
-      { os: "ubuntu", codename: "noble", arch: "arm64", jenkins: "unv8_uNv8" },
-    ],
-  },
   lyrical: {
     prefix: "L",
     targets: [

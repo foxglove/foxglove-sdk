@@ -43,9 +43,6 @@ describe("binaryJobName", () => {
     expect(binaryJobName("jazzy", "foxglove_bridge", target("jazzy", "arm64"))).toBe(
       "Jbin_unv8_uNv8__foxglove_bridge__ubuntu_noble_arm64__binary",
     );
-    expect(binaryJobName("kilted", "foxglove_bridge", target("kilted", "amd64"))).toBe(
-      "Kbin_uN64__foxglove_bridge__ubuntu_noble_amd64__binary",
-    );
     // lyrical arm64 is `armv8_uRv8`; rolling arm64 is `unv8_uRv8`.
     expect(binaryJobName("lyrical", "foxglove_bridge", target("lyrical", "arm64"))).toBe(
       "Lbin_armv8_uRv8__foxglove_bridge__ubuntu_resolute_arm64__binary",
@@ -168,7 +165,7 @@ describe("resolveSelection", () => {
 
   it("rejects an unknown distro or package with one message", () => {
     expect(() => resolveSelection(["nope"], ["foxglove_bridge"])).toThrow(
-      /unknown distro 'nope' \(one of: humble, jazzy, kilted, lyrical, rolling\)/,
+      /unknown distro 'nope' \(one of: humble, jazzy, lyrical, rolling\)/,
     );
     expect(() => resolveSelection(["humble"], ["foxglove-bridge"])).toThrow(
       /unknown package 'foxglove-bridge' \(one of: foxglove_bridge, foxglove_msgs\)/,
