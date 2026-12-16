@@ -258,7 +258,7 @@ pub(crate) struct PyMcapWriter(pub(crate) Option<McapWriterHandle<BufWriter<Writ
 
 impl Drop for PyMcapWriter {
     fn drop(&mut self) {
-        if let Err(e) = self.close() {
+        if let Err(e) = Python::attach(|py| self.close(py)) {
             log::error!("Failed to close MCAP writer: {e}");
         }
     }
@@ -272,20 +272,22 @@ impl PyMcapWriter {
 
     fn __exit__(
         &mut self,
+        py: Python<'_>,
         _exc_type: Py<PyAny>,
         _exc_value: Py<PyAny>,
         _traceback: Py<PyAny>,
     ) -> PyResult<()> {
-        self.close()
+        self.close(py)
     }
 
     /// Close the MCAP writer.
     ///
     /// You may call this to explicitly close the writer. Note that the writer will be automatically
     /// closed for you when it is garbage collected, or when exiting the context manager.
-    fn close(&mut self) -> PyResult<()> {
+    fn close(&mut self, py: Python<'_>) -> PyResult<()> {
         if let Some(writer) = self.0.take() {
-            writer.close().map_err(PyFoxgloveError::from)?;
+            py.detach(|| writer.close())
+                .map_err(PyFoxgloveError::from)?;
         }
         Ok(())
     }
@@ -294,9 +296,10 @@ impl PyMcapWriter {
     ///
     /// Note that compression ratios tend to improve over the lifetime of a chunk, so flushing
     /// frequently with chunked output may reduce overall compression.
-    fn flush(&self) -> PyResult<()> {
+    fn flush(&self, py: Python<'_>) -> PyResult<()> {
         if let Some(writer) = &self.0 {
-            writer.flush().map_err(PyFoxgloveError::from)?;
+            py.detach(|| writer.flush())
+                .map_err(PyFoxgloveError::from)?;
         } else {
             return Err(PyFoxgloveError::from(foxglove::FoxgloveError::SinkClosed).into());
         }
@@ -309,12 +312,12 @@ impl PyMcapWriter {
     /// If the metadata dictionary is empty, this method does nothing.
     fn write_metadata(
         &self,
+        py: Python<'_>,
         name: &str,
         metadata: std::collections::BTreeMap<String, String>,
     ) -> PyResult<()> {
         if let Some(writer) = &self.0 {
-            writer
-                .write_metadata(name, metadata)
+            py.detach(|| writer.write_metadata(name, metadata))
                 .map_err(PyFoxgloveError::from)?;
         } else {
             return Err(PyFoxgloveError::from(foxglove::FoxgloveError::SinkClosed).into());

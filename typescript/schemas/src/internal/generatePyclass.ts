@@ -839,6 +839,7 @@ impl ${channelClass} {
     #[pyo3(signature = (msg, *, log_time=None, sink_id=None))]
     fn log(
         &self,
+        py: Python<'_>,
         msg: &messages::${schemaClass},
         log_time: Option<u64>,
         sink_id: Option<u64>,
@@ -846,7 +847,8 @@ impl ${channelClass} {
         let metadata = PartialMetadata{ log_time };
         let sink_id = sink_id.and_then(NonZero::new).map(SinkId::new);
 
-        self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id);
+        // Sinks may block on I/O; don't hold the GIL while they do.
+        py.detach(|| self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id));
     }
 
     fn __repr__(&self) -> String {
