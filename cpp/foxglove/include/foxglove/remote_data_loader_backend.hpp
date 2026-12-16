@@ -134,7 +134,7 @@ struct Manifest {
 ///
 /// The output conforms to the Foxglove remote data loader manifest JSON schema.
 inline std::string toJsonString(const Manifest& m) {
-  // Keep nlohmann/json types out of public C++ declarations.
+  // Use nlohmann/json internally without exposing it in the public API.
   using Json = nlohmann::json;
 
   auto topic_to_json = [](const Topic& t) -> Json {
