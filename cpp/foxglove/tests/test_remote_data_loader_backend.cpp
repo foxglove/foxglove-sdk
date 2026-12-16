@@ -11,7 +11,7 @@ TEST_CASE("Remote data loader serializes optional named metadata records") {
   rdl::Manifest manifest;
 
   SECTION("Includes named records with string values when present") {
-    manifest.metadata = std::vector<rdl::Metadata>{
+    manifest.metadata = std::vector<rdl::MetadataRecord>{
       {"Flight", {{"flight_id", "ABC123"}}},
       {"Recorder", {{"sample_rate_hz", "1"}}},
     };

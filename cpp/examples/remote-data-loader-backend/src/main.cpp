@@ -185,7 +185,7 @@ void manifestHandler(const httplib::Request& req, httplib::Response& res) {
 
   rdl::Manifest manifest;
   manifest.name = "Flight " + params->flight_id;
-  manifest.metadata = std::vector<rdl::Metadata>{
+  manifest.metadata = std::vector<rdl::MetadataRecord>{
     {"Flight", {{"flight_id", params->flight_id}}},
     {"Recorder", {{"sample_rate_hz", "1"}}},
   };

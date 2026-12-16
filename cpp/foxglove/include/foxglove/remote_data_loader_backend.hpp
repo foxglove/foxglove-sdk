@@ -81,7 +81,7 @@ struct StreamedSource {
 };
 
 /// @brief A named record of string-valued metadata.
-struct Metadata {
+struct MetadataRecord {
   /// @brief Name of the record.
   std::string name;
   /// @brief Key-value pairs in the record.
@@ -110,7 +110,7 @@ struct Metadata {
 /// rdl::Manifest manifest;
 /// manifest.name = "Flight ABC123";
 /// manifest.sources = {std::move(source)};
-/// manifest.metadata = std::vector<rdl::Metadata>{
+/// manifest.metadata = std::vector<rdl::MetadataRecord>{
 ///   {"Flight", {{"flight_id", "ABC123"}}},
 ///   {"Recorder", {{"sample_rate_hz", "1"}}},
 /// };
@@ -123,7 +123,7 @@ struct Manifest {
   /// @brief Data sources in this manifest.
   std::vector<StreamedSource> sources;
   /// @brief Named metadata records associated with this recording or session.
-  std::optional<std::vector<Metadata>> metadata;
+  std::optional<std::vector<MetadataRecord>> metadata;
 };
 
 // ============================================================================
