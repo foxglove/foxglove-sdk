@@ -42,10 +42,10 @@ where `<tag>` takes the form of:
 ros-<ROS distro>-<package version>
 ```
 
-For example, if you wanted to pull an image based on ROS Kilted and package version v3.2.1:
+For example, if you wanted to pull an image based on ROS Jazzy and package version v3.2.1:
 
 ```bash
-docker pull us-central1-docker.pkg.dev/foxglove-images/images/foxglove_bridge:ros-kilted-v3.2.1
+docker pull us-central1-docker.pkg.dev/foxglove-images/images/foxglove_bridge:ros-jazzy-v3.2.1
 ```
 
 ### Build from source
