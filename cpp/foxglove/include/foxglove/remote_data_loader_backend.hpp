@@ -80,7 +80,7 @@ struct StreamedSource {
   std::string end_time;
 };
 
-/// @brief A named record of string-valued metadata, matching an MCAP metadata record.
+/// @brief A named record of string-valued metadata.
 struct Metadata {
   /// @brief Name of the record.
   std::string name;
