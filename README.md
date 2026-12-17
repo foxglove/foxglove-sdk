@@ -11,8 +11,6 @@ The core SDK is written in Rust, with bindings for Python, and C++. We publish p
 
 Visit [Foxglove SDK Docs](https://docs.foxglove.dev/docs/sdk) to get started.
 
-See the [Cap’n Proto examples](./examples/capnproto/) for recording custom and standard schemas from Python, C++, or Rust.
-
 ## Packages
 
 <table>
