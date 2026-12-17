@@ -45,6 +45,12 @@ jobs:
             echo "Checking $package"
             cargo check -p "$package"
           done
+
+      - name: Build the standalone Rust Cap'n Proto example
+        run: |
+          bash "$GITHUB_WORKSPACE/.github/scripts/apt-retry.sh" --no-install-recommends capnproto libcapnp-dev
+          cargo build --manifest-path examples/capnproto/rust/Cargo.toml
+
       # Validate that we can build without default features.
       - run: cargo build -p foxglove --no-default-features
       # Validate that the ring-only crypto backend path compiles.

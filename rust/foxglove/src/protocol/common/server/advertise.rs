@@ -279,4 +279,35 @@ mod tests {
         let parsed: Advertise = serde_json::from_str(&buf).unwrap();
         assert_eq!(parsed, orig);
     }
+
+    #[test]
+    fn test_capnp_schema_is_advertised_as_base64() {
+        let bytes = [0xde, 0xad, 0xbe, 0xef];
+        let channel = Channel::builder(1, "/reading", "capnproto")
+            .with_schema(Schema::new("reading.capnp:Reading", "capnproto", &bytes))
+            .build()
+            .unwrap();
+
+        assert_eq!(channel.encoding, "capnproto");
+        assert_eq!(channel.schema_name, "reading.capnp:Reading");
+        assert_eq!(channel.schema_encoding.as_deref(), Some("capnproto"));
+        assert_eq!(channel.schema, "3q2+7w==");
+        assert_eq!(channel.decode_schema().unwrap(), bytes);
+    }
+
+    #[test]
+    fn test_capnp_channel_requires_capnp_schema() {
+        let channel = || Channel::builder(1, "/reading", "capnproto");
+
+        assert!(matches!(
+            channel().build(),
+            Err(schema::EncodeError::MissingSchema)
+        ));
+        assert!(matches!(
+            channel()
+                .with_schema(Schema::new("reading", "jsonschema", b"{}"))
+                .build(),
+            Err(schema::EncodeError::MissingSchema)
+        ));
+    }
 }
