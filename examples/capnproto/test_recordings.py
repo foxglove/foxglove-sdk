@@ -40,16 +40,16 @@ def check_recording(path):
         (
             "/sensor",
             HERE,
-            "Telemetry.capnp",
+            "telemetry.capnp",
             "Telemetry.Reading",
-            "Sensor.capnp:Sensor",
+            "sensor.capnp:Sensor",
         ),
         (
             "/cloud",
             SCHEMAS,
-            "foxglove/PointCloud.capnp",
+            "foxglove/pointcloud.capnp",
             "PointCloud",
-            "foxglove/Timestamp.capnp:Timestamp",
+            "foxglove/timestamp.capnp:Timestamp",
         ),
     ):
         schema, channel, message = recordings[topic]
@@ -94,7 +94,7 @@ def test_optional_scalar_distinguishes_absent_from_zero():
     message = joint_state.new_message()
     message.init("position").value = 0
     value = decode(
-        SCHEMAS / "foxglove" / "JointState.capnp", "JointState", message.to_bytes()
+        SCHEMAS / "foxglove" / "jointstate.capnp", "JointState", message.to_bytes()
     )
     assert value["position"] == {"value": 0}
     assert "velocity" not in value

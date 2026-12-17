@@ -8,12 +8,12 @@ Install the [Cap’n Proto compiler and standard schemas](https://capnproto.org/
 
 ```sh
 capnp compile --src-prefix=examples/capnproto -o- \
-  examples/capnproto/Telemetry.capnp > Telemetry.schema
+  examples/capnproto/telemetry.capnp > telemetry.schema
 capnp compile --src-prefix=schemas/capnp -o- \
-  schemas/capnp/foxglove/PointCloud.capnp > PointCloud.schema
+  schemas/capnp/foxglove/pointcloud.capnp > pointcloud.schema
 ```
 
-Set the schema and message encodings to `capnproto`. Pass the compiler’s binary output as the schema data. The schema name must exactly match the root struct’s `displayName` in that output. The commands above produce `Telemetry.capnp:Telemetry.Reading` and `foxglove/PointCloud.capnp:PointCloud`. Use the same `--src-prefix` across builds to keep the names stable. To inspect a root name, run `capnp decode /path/to/include/capnp/schema.capnp CodeGeneratorRequest < Telemetry.schema` and find the struct in `nodes`. [MCAP registry](https://mcap.dev/spec/registry#capnproto)
+Set the schema and message encodings to `capnproto`. Pass the compiler’s binary output as the schema data. The schema name must exactly match the root struct’s `displayName` in that output. The commands above produce `telemetry.capnp:Telemetry.Reading` and `foxglove/pointcloud.capnp:PointCloud`. Use the same `--src-prefix` across builds to keep the names stable. To inspect a root name, run `capnp decode /path/to/include/capnp/schema.capnp CodeGeneratorRequest < telemetry.schema` and find the struct in `nodes`. [MCAP registry](https://mcap.dev/spec/registry#capnproto)
 
 Serialize each message as one unpacked, stream-framed message. The framing includes the segment table, so the same logging calls also work with multisegment messages. The transport treats payloads as opaque bytes. The caller supplies the compiled schema and selects the correct root and framing.
 
@@ -26,19 +26,19 @@ python -m pip install foxglove-sdk pycapnp
 python examples/capnproto/record.py python.mcap
 ```
 
-**C++** generates bindings with `capnp compile -oc++` through CMake. Set `FOXGLOVE_DIST` to a [C++ SDK distribution](../../cpp/README.md#consuming-the-dist-via-cmake) built for your platform. If Cap’n Proto is installed in a nonstandard location, add its installation prefix to `CMAKE_PREFIX_PATH` as well.
+**C++** generates bindings with `capnp compile -oc++` through CMake. The generated standard types use the `foxglove` namespace. Cap’n Proto `LogLevel` is exposed as `foxglove::LogMessageLevel` to distinguish it from the SDK’s stderr log level. Set `FOXGLOVE_DIST` to a [C++ SDK distribution](../../cpp/README.md#consuming-the-dist-via-cmake) built for your platform. If Cap’n Proto is installed in a nonstandard location, add its installation prefix to `CMAKE_PREFIX_PATH` as well.
 
 ```sh
 cmake -S examples/capnproto/cpp -B build/capnp-example -DCMAKE_PREFIX_PATH="$FOXGLOVE_DIST"
 cmake --build build/capnp-example
-build/capnp-example/capnp_example cpp.mcap Telemetry.schema PointCloud.schema
+build/capnp-example/capnp_example cpp.mcap telemetry.schema pointcloud.schema
 ```
 
 **Rust** generates bindings with `capnpc` in the example’s build script. The example has its own Cargo workspace and dependencies.
 
 ```sh
 cargo run --manifest-path examples/capnproto/rust/Cargo.toml -- \
-  rust.mcap Telemetry.schema PointCloud.schema
+  rust.mcap telemetry.schema pointcloud.schema
 ```
 
 Use a `McapWriter` (or `open_mcap` in Python) to record. To stream the same channels, start the SDK’s WebSocket server in the same context as the channels and log after the client subscribes. The SDK advertises the binary schema as base64 and sends the payload unchanged. Foxglove supports Cap’n Proto inspection during MCAP playback. Live Viz decoding and recognition of standard Cap’n Proto types by specialized panels require app support. [Foxglove playback documentation](https://docs.foxglove.dev/docs/getting-started/custom/custom-schema-encodings#capn-proto)
@@ -49,7 +49,7 @@ The sources under [`schemas/capnp/foxglove`](../../schemas/capnp/foxglove/) are 
 
 Field names follow Cap’n Proto casing rules. Optional pointer fields use null for absence. Optional scalar fields use a nullable struct with a `value` field so that an absent value and a present zero remain distinguishable. Generated comments document fixed lengths, which Cap’n Proto `List` does not enforce.
 
-Run `make generate` after changing the shared definitions. Give new fields the next unused `capnpOrdinal` and keep the names, ordinals, types, and defaults of published fields. The file ID is derived from the schema’s repository-relative Cap’n Proto path. Cap’n Proto derives struct and enum IDs from the file ID and declaration name. Published paths and declaration names are part of the schema identity.
+Run `make generate` after changing the shared definitions. Give new fields the next unused `capnpOrdinal` and keep the names, ordinals, types, and defaults of published fields. Each filename is the lowercase form of the standard type name. The file ID is derived from the canonical Foxglove type name, and Cap’n Proto derives struct and enum IDs from the file ID and declaration name. Keep published paths and declaration names stable for MCAP readers.
 
 ## Verify a recording
 

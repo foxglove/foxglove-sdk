@@ -11,15 +11,16 @@ cmake_path(NORMAL_PATH schemas)
 cmake_path(NORMAL_PATH example)
 set(CAPNPC_SRC_PREFIX "${example}")
 # Generate the standard and custom bindings relative to their respective schema roots.
-capnp_generate_cpp(custom_sources custom_headers "${example}/Telemetry.capnp" "${example}/Sensor.capnp")
+capnp_generate_cpp(custom_sources custom_headers "${example}/telemetry.capnp" "${example}/sensor.capnp")
 set(CAPNPC_SRC_PREFIX "${schemas}")
 capnp_generate_cpp(standard_sources standard_headers
-  "${schemas}/PointCloud.capnp"
-  "${schemas}/PackedElementField.capnp"
-  "${schemas}/Pose.capnp"
-  "${schemas}/Quaternion.capnp"
-  "${schemas}/Timestamp.capnp"
-  "${schemas}/Vector3.capnp"
+  "${schemas}/pointcloud.capnp"
+  "${schemas}/log.capnp"
+  "${schemas}/packedelementfield.capnp"
+  "${schemas}/pose.capnp"
+  "${schemas}/quaternion.capnp"
+  "${schemas}/timestamp.capnp"
+  "${schemas}/vector3.capnp"
 )
 
 add_executable(capnp_example main.cpp ${custom_sources} ${standard_sources})

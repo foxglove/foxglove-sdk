@@ -7,7 +7,7 @@ import { rimraf } from "rimraf";
 
 import { generateRosMsg, generateRosMsgDefinition } from "../typescript/schemas/src/internal";
 import { exportTypeScriptSchemas } from "../typescript/schemas/src/internal/exportTypeScriptSchemas";
-import { generateCapnp } from "../typescript/schemas/src/internal/generateCapnp";
+import { capnpFilename, generateCapnp } from "../typescript/schemas/src/internal/generateCapnp";
 import {
   BYTE_VECTOR_FB,
   DURATION_FB,
@@ -203,7 +203,7 @@ async function main({ clean }: { clean: boolean }) {
         (enumSchema) => enumSchema.parentSchemaName === schema.name,
       );
       await fs.writeFile(
-        path.join(capnpOutDir, `${schema.name}.capnp`),
+        path.join(capnpOutDir, capnpFilename(schema.name)),
         generateCapnp(schema, enums),
       );
     }

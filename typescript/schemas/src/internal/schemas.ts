@@ -2076,6 +2076,8 @@ const LogLevel: FoxgloveEnumSchema = {
   description: "Log level",
   parentSchemaName: "Log",
   protobufEnumName: "Level",
+  // The C++ SDK uses foxglove::LogLevel to configure logging to stderr.
+  capnpCppName: "LogMessageLevel",
   values: [
     { name: "UNKNOWN", value: 0, description: "Unknown log level" },
     { name: "DEBUG", value: 1, description: "Debug log level" },

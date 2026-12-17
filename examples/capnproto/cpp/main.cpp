@@ -1,4 +1,5 @@
 #include <foxglove/channel.hpp>
+#include <foxglove/foxglove.hpp>
 #include <foxglove/mcap.hpp>
 
 #include <capnp/message.h>
@@ -10,9 +11,13 @@
 #include <iterator>
 #include <stdexcept>
 #include <string>
+#include <type_traits>
 
-#include "PointCloud.capnp.h"
-#include "Telemetry.capnp.h"
+#include "log.capnp.h"
+#include "pointcloud.capnp.h"
+#include "telemetry.capnp.h"
+
+static_assert(!std::is_same_v<foxglove::LogLevel, foxglove::LogMessageLevel>);
 
 void check(foxglove::FoxgloveError error) {
   if (error != foxglove::FoxgloveError::Ok) {
@@ -45,7 +50,7 @@ void logMessage(
 
 int main(int argc, char** argv) {
   if (argc != 4) {
-    std::cerr << "Usage: capnp_example OUTPUT.mcap Telemetry.schema PointCloud.schema\n";
+    std::cerr << "Usage: capnp_example OUTPUT.mcap telemetry.schema pointcloud.schema\n";
     return 1;
   }
   try {
@@ -63,10 +68,10 @@ int main(int argc, char** argv) {
     samples.set(0, 1);
     samples.set(1, -2);
     samples.set(2, 3);
-    logMessage("/sensor", "Telemetry.capnp:Telemetry.Reading", argv[2], custom);
+    logMessage("/sensor", "telemetry.capnp:Telemetry.Reading", argv[2], custom);
 
     capnp::MallocMessageBuilder standard;
-    auto cloud = standard.initRoot<foxglove::capnproto::PointCloud>();
+    auto cloud = standard.initRoot<foxglove::PointCloud>();
     auto timestamp = cloud.initTimestamp();
     timestamp.setSec(123);
     timestamp.setNsec(456);
@@ -75,13 +80,13 @@ int main(int argc, char** argv) {
     cloud.setPointStride(8);
     auto fields = cloud.initFields(2);
     fields[0].setName("x");
-    fields[0].setType(foxglove::capnproto::NumericType::FLOAT32);
+    fields[0].setType(foxglove::NumericType::FLOAT32);
     fields[1].setName("y");
     fields[1].setOffset(4);
-    fields[1].setType(foxglove::capnproto::NumericType::FLOAT32);
+    fields[1].setType(foxglove::NumericType::FLOAT32);
     const std::array<kj::byte, 8> point{0x00, 0x00, 0x80, 0x3f, 0x00, 0x00, 0x00, 0x40};
     cloud.setData(kj::arrayPtr(point.data(), point.size()));
-    logMessage("/cloud", "foxglove/PointCloud.capnp:PointCloud", argv[3], standard);
+    logMessage("/cloud", "foxglove/pointcloud.capnp:PointCloud", argv[3], standard);
 
     check(writer.value().close());
   } catch (const std::exception& error) {

@@ -13,7 +13,7 @@ SCHEMAS = HERE.parents[1] / "schemas" / "capnp"
 def load_standard(name):
     # Resolve the standard C++ annotation import using pycapnp's bundled schemas.
     return capnp.load(
-        str(SCHEMAS / "foxglove" / f"{name}.capnp"),
+        str(SCHEMAS / "foxglove" / f"{name.lower()}.capnp"),
         imports=[str(Path(capnp.__file__).resolve().parent.parent)],
     )
 
@@ -39,7 +39,7 @@ def make_channel(topic, schema_root, schema_path, type_name, context):
 
 
 def messages(context):
-    reading = capnp.load(str(HERE / "Telemetry.capnp")).Telemetry.Reading
+    reading = capnp.load(str(HERE / "telemetry.capnp")).Telemetry.Reading
     # A small first segment demonstrates that multipart frames can be logged as-is.
     sensor = reading.new_message(num_first_segment_words=1)
     sensor.init("sensor").name = "lidar"
@@ -61,13 +61,13 @@ def messages(context):
     return [
         (
             make_channel(
-                "/sensor", HERE, "Telemetry.capnp", "Telemetry.Reading", context
+                "/sensor", HERE, "telemetry.capnp", "Telemetry.Reading", context
             ),
             sensor.to_bytes(),
         ),
         (
             make_channel(
-                "/cloud", SCHEMAS, "foxglove/PointCloud.capnp", "PointCloud", context
+                "/cloud", SCHEMAS, "foxglove/pointcloud.capnp", "PointCloud", context
             ),
             cloud.to_bytes(),
         ),
