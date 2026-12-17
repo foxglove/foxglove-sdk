@@ -251,6 +251,19 @@ jobs:
       - name: Validate protobuf definitions
         run: protoc --proto_path=schemas/proto schemas/proto/**/*.proto --descriptor_set_out=/dev/null
 
+      - name: Validate Cap'n Proto definitions
+        run: |
+          bash "$GITHUB_WORKSPACE/.github/scripts/apt-retry.sh" --no-install-recommends capnproto libcapnp-dev
+          capnp compile --src-prefix=schemas/capnp -o- schemas/capnp/foxglove/*.capnp > /dev/null
+
+      - name: Check Cap'n Proto compatibility
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          yarn ts-node scripts/checkCapnpCompatibility.ts "$BASE_SHA"
+
       - run: yarn workspace @foxglove/schemas pack
       - name: Publish @foxglove/schemas to NPM
         if: startsWith(github.ref, 'refs/tags/typescript/schemas/v')

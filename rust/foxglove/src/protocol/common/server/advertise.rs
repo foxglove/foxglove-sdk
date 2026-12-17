@@ -167,8 +167,12 @@ impl<'a> ChannelBuilder<'a> {
             Some(schema) => Ok(Channel {
                 id: self.id,
                 topic: self.topic,
+                schema: schema::encode_channel_schema_data(
+                    &self.encoding,
+                    &schema.encoding,
+                    schema.data,
+                )?,
                 encoding: self.encoding,
-                schema: schema::encode_schema_data(&schema.encoding, schema.data)?,
                 schema_name: schema.name,
                 schema_encoding: Some(schema.encoding),
                 metadata: self.metadata,
@@ -204,6 +208,12 @@ fn maybe_advertise_channel(channel: &Arc<RawChannel>) -> Option<Channel<'_>> {
         .as_ref()
         .try_into()
         .inspect_err(|err| match err {
+            schema::EncodeError::MissingSchema if channel.message_encoding() == "capnproto" => {
+                tracing::error!(
+                    "Ignoring advertise channel for {} because Cap'n Proto messages require a Cap'n Proto schema",
+                    channel.topic()
+                );
+            }
             schema::EncodeError::MissingSchema => {
                 tracing::error!(
                     "Ignoring advertise channel for {} because a schema is required",

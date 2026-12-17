@@ -7,6 +7,7 @@ import { rimraf } from "rimraf";
 
 import { generateRosMsg, generateRosMsgDefinition } from "../typescript/schemas/src/internal";
 import { exportTypeScriptSchemas } from "../typescript/schemas/src/internal/exportTypeScriptSchemas";
+import { generateCapnp } from "../typescript/schemas/src/internal/generateCapnp";
 import {
   BYTE_VECTOR_FB,
   DURATION_FB,
@@ -190,6 +191,20 @@ async function main({ clean }: { clean: boolean }) {
       await fs.writeFile(
         path.join(outDir, "flatbuffer", `${name}.fbs`),
         generateFlatbuffers(schema, enums),
+      );
+    }
+  });
+
+  await logProgress("Generating Cap'n Proto definitions", async () => {
+    const capnpOutDir = path.join(outDir, "capnp", "foxglove");
+    await fs.mkdir(capnpOutDir, { recursive: true });
+    for (const schema of Object.values(foxgloveMessageSchemas)) {
+      const enums = Object.values(foxgloveEnumSchemas).filter(
+        (enumSchema) => enumSchema.parentSchemaName === schema.name,
+      );
+      await fs.writeFile(
+        path.join(capnpOutDir, `${schema.name}.capnp`),
+        generateCapnp(schema, enums),
       );
     }
   });
