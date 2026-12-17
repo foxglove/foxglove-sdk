@@ -125,8 +125,7 @@ impl DataTrack {
     /// Spawn a task to publish a data track, retrying failures per [`RetryPolicy`]
     /// until published or cancelled. If the task gives up, the channel has no data track.
     ///
-    /// The track is named `data-ch-{channel_id}`, which is unique within a session
-    /// because channel IDs are never reused.
+    /// The track is named `data-ch-{channel_id}`.
     ///
     /// `session_cancel` is the session-level cancellation token; it hard-cancels
     /// in-flight `publish_data_track` calls during session teardown. The per-track

@@ -11,7 +11,7 @@ use std::time::Duration;
 use anyhow::{Context as _, Result};
 use futures_util::StreamExt;
 use livekit::id::ParticipantIdentity;
-use livekit::prelude::{DataTrackStream, RemoteDataTrack};
+use livekit::prelude::{DataTrackSid, DataTrackStream, RemoteDataTrack};
 use livekit::{
     ByteStreamWriter, Room, RoomEvent, RoomOptions, StreamByteOptions, StreamWriter as _,
 };
@@ -133,10 +133,16 @@ const DATA_TRACK_FRAME_HEADER_SIZE: usize = 8; // u16 LE flags + u16 LE data_off
 /// determined by the data track name (topic), not by the frame content.
 pub struct DeviceChannelReader {
     channel_id: u64,
+    sid: DataTrackSid,
     stream: DataTrackStream,
 }
 
 impl DeviceChannelReader {
+    /// Returns the SID of the data track this reader is attached to.
+    pub fn sid(&self) -> &DataTrackSid {
+        &self.sid
+    }
+
     /// Reads the next frame from the data track and constructs a [`ServerMessageData`].
     ///
     /// The frame header contains a sequence number (not a channel_id); channel identity
@@ -797,6 +803,28 @@ impl ViewerConnection {
         }
     }
 
+    /// Waits for a `DataTrackUnpublished` event for the data track with the given SID, and
+    /// drops the track from the buffer.
+    pub async fn expect_data_track_unpublished(&mut self, sid: &DataTrackSid) -> Result<()> {
+        let deadline = tokio::time::Instant::now() + READ_TIMEOUT;
+        loop {
+            let event = tokio::time::timeout_at(deadline, self.events.recv())
+                .await
+                .context("timeout waiting for DataTrackUnpublished event")?
+                .context("room events channel closed")?;
+            match event {
+                RoomEvent::DataTrackUnpublished(unpublished) if &unpublished == sid => {
+                    self.pending_data_tracks.retain(|t| &t.info().sid() != sid);
+                    return Ok(());
+                }
+                RoomEvent::DataTrackPublished(track) => {
+                    self.pending_data_tracks.push(track);
+                }
+                _ => continue,
+            }
+        }
+    }
+
     /// Waits for a `ParticipantDisconnected` room event for the given identity.
     ///
     /// Used to synchronize on a participant's departure before sending further messages,
@@ -934,6 +962,7 @@ pub struct TestGatewayOptions {
     pub qos_classifier: Option<QosClassifierFn>,
     pub suppress_video_transcode: Option<SuppressVideoTranscodeFn>,
     pub max_data_track_message_size: Option<usize>,
+    pub max_data_tracks: Option<usize>,
     pub message_backlog_size: Option<usize>,
     pub point_cloud_compression: Option<Option<foxglove::remote_access::PointCloudCompression>>,
 }
@@ -1025,6 +1054,9 @@ impl TestGateway {
         if let Some(size) = options.max_data_track_message_size {
             gateway = gateway.max_data_track_message_size(size);
         }
+        if let Some(count) = options.max_data_tracks {
+            gateway = gateway.max_data_tracks(count);
+        }
         if let Some(size) = options.message_backlog_size {
             gateway = gateway.message_backlog_size(size);
         }
@@ -1061,12 +1093,17 @@ async fn subscribe_to_device_data_track(
     channel_id: u64,
 ) -> Result<DeviceChannelReader> {
     let name = track.info().name().to_string();
+    let sid = track.info().sid();
     let stream = track
         .subscribe()
         .await
         .map_err(|e| anyhow::anyhow!("failed to subscribe to data track: {e}"))?;
     info!("subscribed to device data track: {name}");
-    Ok(DeviceChannelReader { channel_id, stream })
+    Ok(DeviceChannelReader {
+        channel_id,
+        sid,
+        stream,
+    })
 }
 
 // ---------------------------------------------------------------------------

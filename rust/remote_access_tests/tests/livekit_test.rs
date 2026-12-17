@@ -468,6 +468,168 @@ async fn livekit_viewer_does_not_receive_message_before_subscribe() -> Result<()
     Ok(())
 }
 
+/// A lossy channel's data track is published on its first subscription, unpublished on its
+/// last unsubscription, and published again on a new subscription.
+#[traced_test]
+#[ignore]
+#[tokio::test]
+#[serial(livekit)]
+async fn livekit_data_track_published_only_while_subscribed() -> Result<()> {
+    let ctx = foxglove::Context::new();
+    let channel = ctx
+        .channel_builder("/test")
+        .message_encoding("json")
+        .build_raw()
+        .context("create channel")?;
+
+    let gw = TestGateway::start(&ctx).await?;
+    let mut viewer = ViewerConnection::connect(&gw.room_name, "viewer-1").await?;
+    let _server_info = viewer.expect_server_info().await?;
+    let advertise = viewer.expect_advertise().await?;
+    let channel_id = advertise.channels[0].id;
+
+    assert!(
+        !viewer
+            .has_device_data_track(channel_id, Duration::from_secs(1))
+            .await,
+        "data track must not be published before a subscription"
+    );
+
+    viewer.subscribe_and_wait(&[channel_id], &channel).await?;
+    let ch_reader = viewer.expect_device_channel_data_track(channel_id).await?;
+
+    viewer.send_unsubscribe(&[channel_id]).await?;
+    viewer
+        .expect_data_track_unpublished(ch_reader.sid())
+        .await?;
+
+    viewer.subscribe_and_wait(&[channel_id], &channel).await?;
+    let mut ch_reader = viewer.expect_device_channel_data_track(channel_id).await?;
+    channel.log(b"after-resubscribe");
+    let msg = ch_reader.next_message_data().await?;
+    assert_eq!(msg.data.as_ref(), b"after-resubscribe");
+
+    viewer.close().await?;
+    gw.stop().await?;
+    Ok(())
+}
+
+/// A lossy channel's data track is unpublished when its last subscriber leaves the room.
+#[traced_test]
+#[ignore]
+#[tokio::test]
+#[serial(livekit)]
+async fn livekit_data_track_unpublished_when_last_subscriber_leaves() -> Result<()> {
+    let ctx = foxglove::Context::new();
+    let channel = ctx
+        .channel_builder("/test")
+        .message_encoding("json")
+        .build_raw()
+        .context("create channel")?;
+
+    let gw = TestGateway::start(&ctx).await?;
+    let mut viewer = ViewerConnection::connect(&gw.room_name, "viewer-1").await?;
+    let _server_info = viewer.expect_server_info().await?;
+    let advertise = viewer.expect_advertise().await?;
+    let channel_id = advertise.channels[0].id;
+
+    // A second viewer, which doesn't subscribe, observes the track.
+    let mut observer = ViewerConnection::connect(&gw.room_name, "viewer-2").await?;
+    let _server_info = observer.expect_server_info().await?;
+    let _advertise = observer.expect_advertise().await?;
+
+    viewer.subscribe_and_wait(&[channel_id], &channel).await?;
+    let sid = observer
+        .expect_device_channel_data_track(channel_id)
+        .await?
+        .sid()
+        .clone();
+
+    viewer.close().await?;
+    observer.expect_data_track_unpublished(&sid).await?;
+
+    observer.close().await?;
+    gw.stop().await?;
+    Ok(())
+}
+
+/// Subscriptions beyond the data track limit wait, with a warning, until a slot frees up.
+#[traced_test]
+#[ignore]
+#[tokio::test]
+#[serial(livekit)]
+async fn livekit_data_tracks_over_limit_wait_for_a_free_slot() -> Result<()> {
+    let ctx = foxglove::Context::new();
+    let channel_a = ctx
+        .channel_builder("/a")
+        .message_encoding("json")
+        .build_raw()
+        .context("create channel")?;
+    let channel_b = ctx
+        .channel_builder("/b")
+        .message_encoding("json")
+        .build_raw()
+        .context("create channel")?;
+
+    let gw = TestGateway::start_with_options(
+        &ctx,
+        TestGatewayOptions {
+            max_data_tracks: Some(1),
+            ..Default::default()
+        },
+    )
+    .await?;
+    let mut viewer = ViewerConnection::connect(&gw.room_name, "viewer-1").await?;
+    let _server_info = viewer.expect_server_info().await?;
+    let advertise = viewer.expect_advertise().await?;
+    let id_of = |topic: &str| {
+        advertise
+            .channels
+            .iter()
+            .find(|ch| ch.topic == topic)
+            .map(|ch| ch.id)
+            .context("channel not advertised")
+    };
+    let (a_id, b_id) = (id_of("/a")?, id_of("/b")?);
+
+    viewer.subscribe_and_wait(&[a_id], &channel_a).await?;
+    let a_reader = viewer.expect_device_channel_data_track(a_id).await?;
+
+    viewer.send_subscribe(&[b_id]).await?;
+    let status = viewer.expect_status().await?;
+    let limit_status_id = format!("data-track-limit-{b_id}");
+    assert_eq!(
+        status.level,
+        foxglove::protocol::v2::server::status::Level::Warning
+    );
+    assert_eq!(status.id.as_deref(), Some(limit_status_id.as_str()));
+    assert!(
+        status.message.contains("/b"),
+        "unexpected status message: {}",
+        status.message
+    );
+    assert!(
+        !viewer
+            .has_device_data_track(b_id, Duration::from_secs(1))
+            .await,
+        "data track must not be published beyond the limit"
+    );
+
+    viewer.send_unsubscribe(&[a_id]).await?;
+    let removed = viewer.expect_remove_status().await?;
+    assert_eq!(removed.status_ids, vec![limit_status_id]);
+    viewer.expect_data_track_unpublished(a_reader.sid()).await?;
+
+    let mut b_reader = viewer.expect_device_channel_data_track(b_id).await?;
+    channel_b.log(b"started");
+    let msg = b_reader.next_message_data().await?;
+    assert_eq!(msg.data.as_ref(), b"started");
+
+    viewer.close().await?;
+    gw.stop().await?;
+    Ok(())
+}
+
 /// Test that when a channel is closed, the viewer receives an Unadvertise message.
 #[traced_test]
 #[ignore]
@@ -843,10 +1005,9 @@ async fn livekit_video_channel_messages_bypass_data_plane() -> Result<()> {
     assert_eq!(msg.data.as_ref(), b"json-payload");
     info!("video channel correctly bypassed data plane");
 
-    // We still publish a data track for the video channel,
-    // because it can be subscribed to with request_video_track: false.
+    // The video channel has only video subscribers, so it has no data track.
     assert!(
-        viewer
+        !viewer
             .has_device_data_track(video_id, Duration::from_millis(500))
             .await
     );

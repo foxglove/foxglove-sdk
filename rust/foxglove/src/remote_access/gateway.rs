@@ -147,6 +147,7 @@ impl GatewayHandle {
             server_info: None,
             message_backlog_size: None,
             max_data_track_message_size: None,
+            max_data_tracks: None,
             video_codec_override: None,
             video_encoder: VideoEncoderBackend::Auto,
             point_cloud_compression: None,
@@ -268,6 +269,7 @@ pub struct Gateway {
     server_info: Option<HashMap<String, String>>,
     message_backlog_size: Option<usize>,
     max_data_track_message_size: Option<usize>,
+    max_data_tracks: Option<usize>,
     video_encoder: VideoEncoderBackend,
     point_cloud_compression: Option<Arc<dyn PointCloudCompressionPolicy>>,
     context: std::sync::Weak<Context>,
@@ -293,6 +295,7 @@ impl Default for Gateway {
             server_info: None,
             message_backlog_size: None,
             max_data_track_message_size: None,
+            max_data_tracks: None,
             video_encoder: VideoEncoderBackend::Auto,
             // Transparent point-cloud compression is opt-out: with no policy set, every
             // compressible Lossy channel is compressed with the default options.
@@ -331,6 +334,7 @@ impl std::fmt::Debug for Gateway {
                 "max_data_track_message_size",
                 &self.max_data_track_message_size,
             )
+            .field("max_data_tracks", &self.max_data_tracks)
             .field("video_encoder", &self.video_encoder)
             .field("has_context", &(self.context.strong_count() > 0));
         dbg.field(
@@ -457,6 +461,14 @@ impl Gateway {
     /// 100 KiB.
     pub fn max_data_track_message_size(mut self, size: usize) -> Self {
         self.max_data_track_message_size = Some(size);
+        self
+    }
+
+    /// Sets the maximum number of data tracks published at once. By default, the limit is
+    /// 200, which is LiveKit Cloud's per-participant limit.
+    #[doc(hidden)]
+    pub fn max_data_tracks(mut self, count: usize) -> Self {
+        self.max_data_tracks = Some(count);
         self
     }
 
@@ -795,6 +807,7 @@ impl Gateway {
             server_info: self.server_info,
             message_backlog_size: self.message_backlog_size,
             max_data_track_message_size: self.max_data_track_message_size,
+            max_data_tracks: self.max_data_tracks,
             video_codec_override,
             video_encoder,
             point_cloud_compression: self.point_cloud_compression,

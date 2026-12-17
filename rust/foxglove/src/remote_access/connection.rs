@@ -45,7 +45,9 @@ use crate::{
 
 type Result<T> = std::result::Result<T, Box<RemoteAccessError>>;
 
-use super::session::{DEFAULT_MAX_DATA_TRACK_MESSAGE_SIZE, DEFAULT_MESSAGE_BACKLOG_SIZE};
+use super::session::{
+    DEFAULT_MAX_DATA_TRACK_MESSAGE_SIZE, DEFAULT_MAX_DATA_TRACKS, DEFAULT_MESSAGE_BACKLOG_SIZE,
+};
 
 /// The status of the remote access gateway connection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -104,6 +106,7 @@ pub(super) struct ConnectionParams {
     pub(super) server_info: Option<HashMap<String, String>>,
     pub(super) message_backlog_size: Option<usize>,
     pub(super) max_data_track_message_size: Option<usize>,
+    pub(super) max_data_tracks: Option<usize>,
     pub(super) video_codec_override: Option<VideoCodec>,
     pub(super) video_encoder: super::gateway::VideoEncoderBackend,
     pub(super) point_cloud_compression: Option<Arc<dyn PointCloudCompressionPolicy>>,
@@ -145,6 +148,7 @@ pub(super) struct RemoteAccessConnection {
     server_info: Option<HashMap<String, String>>,
     message_backlog_size: Option<usize>,
     max_data_track_message_size: Option<usize>,
+    max_data_tracks: Option<usize>,
     video_codec_override: Option<VideoCodec>,
     video_encoder: super::gateway::VideoEncoderBackend,
     point_cloud_compression: Option<Arc<dyn PointCloudCompressionPolicy>>,
@@ -180,6 +184,7 @@ impl RemoteAccessConnection {
             server_info: params.server_info,
             message_backlog_size: params.message_backlog_size,
             max_data_track_message_size: params.max_data_track_message_size,
+            max_data_tracks: params.max_data_tracks,
             video_codec_override: params.video_codec_override,
             video_encoder: params.video_encoder,
             point_cloud_compression: params.point_cloud_compression,
@@ -350,6 +355,7 @@ impl RemoteAccessConnection {
             max_data_track_message_size: self
                 .max_data_track_message_size
                 .unwrap_or(DEFAULT_MAX_DATA_TRACK_MESSAGE_SIZE),
+            max_data_tracks: self.max_data_tracks.unwrap_or(DEFAULT_MAX_DATA_TRACKS),
             video_codec_override: self.video_codec_override,
             video_encoder: self.video_encoder,
             point_cloud_compression: self.point_cloud_compression.clone(),
