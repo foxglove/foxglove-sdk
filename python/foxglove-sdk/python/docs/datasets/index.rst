@@ -55,6 +55,65 @@ load a ``read_episode`` function that is defined in a notebook cell, and iterati
 on macOS and Windows, and ``forkserver`` on Linux in Python 3.14 and later. Define the function in
 a module and import it, or keep ``num_workers=0``.
 
+Align camera frames with state and actions
+------------------------------------------
+
+Use ``read_samples`` to draw individual frames from a committed dataset version.
+For example, a grasping policy can use a front-camera image, the latest joint
+position within 50 milliseconds, and the next 16 recorded commands:
+
+.. code-block:: python
+
+   from datetime import timedelta
+
+   from foxglove.datasets.samples import CameraFrames, Latest, Next
+   from foxglove.datasets.torch import read_samples
+   from torch.utils.data import DataLoader
+
+   samples = read_samples(
+       "dset_123",
+       version=3,
+       anchor=CameraFrames("/camera/front"),
+       fields={
+           "joints": Latest("/joint_states", field="position",
+                            max_age=timedelta(milliseconds=50)),
+           "actions": Next("/actions", field="command", count=16),
+       },
+       shuffle=True,
+       seed=42,
+   )
+   loader = DataLoader(samples, batch_size=64)
+   for epoch in range(3):
+       samples.set_epoch(epoch)
+       for batch in loader:
+           train_step(batch["image"], batch["joints"], batch["actions"])
+
+Each anchor is a decoded H.264 frame. Alignment uses message log time. A state
+at exactly the frame time is eligible. Actions start strictly after the frame
+time and keep their recorded spacing. Frames with stale or missing state or
+fewer than 16 subsequent actions in the same episode are skipped.
+
+With a committed version, the same seed and epoch reproduce the order of
+eligible frames. Leave ``DataLoader`` shuffling off: the dataset already shuffles
+individual samples across episodes.
+
+Each rank scans and decodes the selected episodes to count eligible frames
+before the first batch. For each batch, the reader fetches the field streams
+again for each requested episode and decodes its camera stream through the last
+requested frame. For a sequential pass through long recordings, pass the same
+rules to the streaming reader instead:
+
+.. code-block:: python
+
+   from foxglove.datasets.samples import SampleSpec
+   from foxglove.datasets.torch import read_dataset
+
+   spec = SampleSpec(
+       CameraFrames("/camera/front"),
+       {"actions": Next("/actions", field="command", count=16)},
+   )
+   stream = read_dataset("dset_123", version=3, topics=spec.topics, read_episode=spec)
+
 Filtering episodes and topics
 -----------------------------
 
