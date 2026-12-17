@@ -1946,7 +1946,10 @@ async fn test_update_connection_graph() {
         msg,
         ConnectionGraphUpdate {
             published_topics: vec![PublishedTopic::new("topic1", ["publisher2"]),],
-            subscribed_topics: vec![SubscribedTopic::new("topic2", ["subscriber2"]),],
+            subscribed_topics: vec![
+                SubscribedTopic::new("topic2", ["subscriber2"]),
+                SubscribedTopic::new("topic1", Vec::<String>::new()),
+            ],
             advertised_services: vec![],
             removed_topics: vec![],
             removed_services: vec!["service1".to_string()],
