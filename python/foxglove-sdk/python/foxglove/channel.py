@@ -121,7 +121,7 @@ class Channel:
         :param log_time: The optional time the message was logged.
         """
         if self.message_encoding == "json" and isinstance(msg, (dict, list)):
-            return self.base.log(json.dumps(msg).encode("utf-8"), log_time)
+            return self.base.log(json.dumps(msg).encode("utf-8"), log_time, sink_id)
 
         if isinstance(msg, str):
             msg = msg.encode("utf-8")
