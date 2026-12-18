@@ -83,6 +83,25 @@ def test_log_zero_length_messages_round_trip(tmp_mcap: Path) -> None:
     assert payloads == [b"", b"non-empty", b""]
 
 
+def test_log_dict_to_unknown_sink_is_not_written(tmp_mcap: Path) -> None:
+    """A JSON message logged to another sink must not reach this writer."""
+    import mcap.reader
+
+    ctx = Context()
+    json_chan = Channel("sink-id-json", context=ctx)
+    unknown_sink_id = 2**64 - 1
+    with open_mcap(tmp_mcap, context=ctx):
+        json_chan.log({"to": "unknown sink"}, sink_id=unknown_sink_id)
+        json_chan.log(b'{"to": "unknown sink"}', sink_id=unknown_sink_id)
+        json_chan.log({"to": "all sinks"})
+
+    with open(tmp_mcap, "rb") as f:
+        reader = mcap.reader.make_reader(f)
+        payloads = [message.data for _, _, message in reader.iter_messages()]
+
+    assert payloads == [b'{"to": "all sinks"}']
+
+
 def test_context_manager(tmp_mcap: Path) -> None:
     with open_mcap(tmp_mcap):
         for ii in range(20):
