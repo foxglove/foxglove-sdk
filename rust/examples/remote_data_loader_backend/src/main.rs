@@ -46,7 +46,9 @@ use chrono::{DateTime, DurationRound, Utc};
 use foxglove::stream::create_mcap_stream;
 use foxglove::{
     messages::Vector3,
-    remote_data_loader_backend::{ChannelSet, DataSource, Manifest, StreamedSource},
+    remote_data_loader_backend::{
+        ChannelSet, DataSource, Manifest, MetadataRecord, StreamedSource,
+    },
 };
 use futures::StreamExt;
 use serde::{Deserialize, Serialize};
@@ -107,6 +109,16 @@ async fn manifest_handler(headers: HeaderMap, Query(params): Query<FlightParams>
 
     let manifest = Manifest {
         name: Some(format!("Flight {}", params.flight_id)),
+        metadata: Some(vec![
+            MetadataRecord {
+                name: "Flight".into(),
+                metadata: [("flight_id".into(), params.flight_id)].into(),
+            },
+            MetadataRecord {
+                name: "Recorder".into(),
+                metadata: [("sample_rate_hz".into(), "1".into())].into(),
+            },
+        ]),
         sources: vec![DataSource::Streamed(source)],
     };
 

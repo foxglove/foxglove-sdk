@@ -4,7 +4,16 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_constant::ConstBool;
 use serde_with::{base64::Base64, serde_as};
-use std::num::NonZeroU16;
+use std::{collections::BTreeMap, num::NonZeroU16};
+
+/// A named record of string-valued metadata, matching an MCAP metadata record.
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
+pub struct MetadataRecord {
+    /// Name of the record.
+    pub name: String,
+    /// Key-value pairs in the record.
+    pub metadata: BTreeMap<String, String>,
+}
 
 /// Manifest of data sources.
 #[derive(Debug, Deserialize, Serialize, Default)]
@@ -13,6 +22,9 @@ pub struct Manifest {
     /// Human-readable display name for this manifest.
     #[serde(default)]
     pub name: Option<String>,
+    /// Named metadata records associated with this recording or session.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub metadata: Option<Vec<MetadataRecord>>,
     /// Data sources in this manifest.
     pub sources: Vec<DataSource>,
 }
