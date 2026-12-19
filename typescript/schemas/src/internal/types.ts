@@ -6,6 +6,8 @@ export type FoxgloveEnumSchema = {
   description: string;
   parentSchemaName: string;
   protobufEnumName: string;
+  /** Override the enum's generated C++ name for Cap'n Proto. */
+  capnpCppName?: string;
   values: ReadonlyArray<{
     value: number;
     name: string;
@@ -29,6 +31,8 @@ export type FoxgloveMessageField = {
   description: string;
   protobufFieldNumber?: number;
   flatbuffersFieldNumber?: number;
+  /** Published Cap'n Proto ordinals must remain stable. */
+  capnpOrdinal?: number;
   defaultValue?: string | number | boolean;
   /** Required by default. Set to true for optional fields. IDLs without optional (e.g. ROS 1) always require a value. */
   optional?: true;

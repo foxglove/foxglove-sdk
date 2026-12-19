@@ -1,0 +1,14 @@
+[package]
+name = "foxglove-capnp-example"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+capnp = "0.28"
+foxglove = { path = "../../../rust/foxglove", default-features = false }
+
+[build-dependencies]
+capnpc = "0.28"

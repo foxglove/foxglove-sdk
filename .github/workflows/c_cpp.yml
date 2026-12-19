@@ -47,13 +47,17 @@ jobs:
           bash "$GITHUB_WORKSPACE/.github/scripts/apt-retry.sh" --no-install-recommends \
             clang-format-21 clang-tidy-21 \
             libglib2.0-dev libva-dev  \
-            libwebsockets-dev nlohmann-json3-dev
+            libwebsockets-dev nlohmann-json3-dev capnproto libcapnp-dev
       - run: clang-format --version
       - run: clang-tidy --version
       - run: make lint
         working-directory: cpp
       - name: Build C libs
         run: make -f Container.mk build-cpp-dist
+      - name: Build the standalone C++ Cap'n Proto example
+        run: |
+          cmake -S examples/capnproto/cpp -B build/capnp-example -DCMAKE_PREFIX_PATH="$GITHUB_WORKSPACE/cpp/dist"
+          cmake --build build/capnp-example --parallel 2
       - name: Test with clang tidy
         run: |
           make test \

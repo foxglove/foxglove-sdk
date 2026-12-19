@@ -56,6 +56,12 @@ jobs:
 
       - run: make -f Container.mk test-python
 
+      - name: Test Cap'n Proto MCAP and WebSocket interoperability
+        run: |
+          bash "$GITHUB_WORKSPACE/.github/scripts/apt-retry.sh" --no-install-recommends capnproto libcapnp-dev
+          uv --directory python/foxglove-sdk run --with pycapnp --with mcap --with websockets \
+            pytest -o testpaths= ../../examples/capnproto/test_recordings.py
+
   schemas:
     runs-on: ubuntu-latest
     permissions:
