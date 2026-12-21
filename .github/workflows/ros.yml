@@ -64,7 +64,6 @@ jobs:
         ros_distribution:
           - humble
           - jazzy
-          - kilted
           - lyrical
           - rolling
     name: "ros (${{ matrix.ros_distribution }})"
