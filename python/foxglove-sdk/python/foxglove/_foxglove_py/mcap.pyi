@@ -102,6 +102,9 @@ class MCAPWriter:
         """
         Finishes the current chunk (if any) and flushes the underlying writer.
 
+        A chunk that is still open when the process dies can't be read back, so call this
+        periodically to limit how much a crash can lose. It does not sync the file to disk.
+
         Note that compression ratios tend to improve over the lifetime of a chunk, so
         flushing frequently with chunked output may reduce overall compression.
         """

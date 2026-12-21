@@ -19,6 +19,11 @@ Write to an MCAP file
 .. literalinclude:: ../../../foxglove-sdk-examples/write-mcap-file/main.py
 
 
+Crash-safe recording
+--------------------
+.. literalinclude:: ../../../foxglove-sdk-examples/crash-safe-recording/main.py
+
+
 Logging context
 ---------------
 .. literalinclude:: ../../../foxglove-sdk-examples/logging-context/main.py
