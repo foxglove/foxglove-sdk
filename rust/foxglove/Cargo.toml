@@ -170,7 +170,7 @@ urlencoding = "2.1.3"
 image = { version = "0.25.9", default-features = false, optional = true }
 yuv = { version = "0.8.9", optional = true }
 cdr = { version = "0.2.4", optional = true }
-flatbuffers = { version = "25", optional = true }
+flatbuffers = { version = "26", optional = true }
 
 [dev-dependencies]
 assert_matches = "1.5.0"
