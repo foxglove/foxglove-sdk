@@ -481,11 +481,11 @@ struct Yuv420Padded {
 impl Yuv420Padded {
     fn new(width: u32, height: u32) -> Self {
         let y_stride = width + PAD;
-        let u_stride = width / 2 + PAD + 1;
-        let v_stride = width / 2 + PAD + 2;
+        let u_stride = width.div_ceil(2) + PAD + 1;
+        let v_stride = width.div_ceil(2) + PAD + 2;
         let y = vec![0; y_stride as usize * height as usize];
-        let u = vec![0; u_stride as usize * height as usize / 2];
-        let v = vec![0; v_stride as usize * height as usize / 2];
+        let u = vec![0; u_stride as usize * height.div_ceil(2) as usize];
+        let v = vec![0; v_stride as usize * height.div_ceil(2) as usize];
         Self {
             y,
             u,
@@ -507,8 +507,8 @@ impl Yuv420Padded {
             }
         };
         extend(&self.y, self.y_stride, self.width);
-        extend(&self.u, self.u_stride, self.width / 2);
-        extend(&self.v, self.v_stride, self.width / 2);
+        extend(&self.u, self.u_stride, self.width.div_ceil(2));
+        extend(&self.v, self.v_stride, self.width.div_ceil(2));
         let yuv420_vec = Yuv420Vec {
             width: self.width,
             height: self.height,
@@ -597,6 +597,84 @@ fn test_yuv420_buffer_validate() {
     buffer_too_small!("y", y, buf.y_stride * H - 1);
     buffer_too_small!("u", u, buf.u_stride * H / 2 - 1);
     buffer_too_small!("v", v, buf.v_stride * H / 2 - 1);
+
+    // A 3x3 image needs 2x2 chroma samples, so one chroma column or row is too small.
+    let odd = Yuv420Padded::new(3, 3);
+    odd.validate().unwrap();
+    let mut bad = odd.clone();
+    bad.u_stride = 1;
+    assert_matches!(
+        bad.validate(),
+        Err(Error::StrideTooSmall { which, .. }) if which == "u"
+    );
+    let mut bad = odd.clone();
+    bad.u = vec![0; odd.u_stride as usize];
+    assert_matches!(
+        bad.validate(),
+        Err(Error::BufferTooSmall { which, .. }) if which == "u"
+    );
+}
+
+/// Converts each raw encoding at every size up to 5x5. Odd sizes convert, unless the encoding
+/// requires even dimensions.
+#[test]
+fn test_small_dimensions() {
+    let encodings = [
+        RawImageEncoding::Rgb8,
+        RawImageEncoding::Rgba8,
+        RawImageEncoding::Bgr8,
+        RawImageEncoding::Bgra8,
+        RawImageEncoding::Mono8,
+        RawImageEncoding::Mono16(Endian::Little),
+        RawImageEncoding::Mono32F(Endian::Little),
+        RawImageEncoding::Uyvy,
+        RawImageEncoding::Yuyv,
+        RawImageEncoding::Nv12,
+        RawImageEncoding::Bayer8(BayerCfa::Rggb),
+    ];
+    for encoding in encodings {
+        for width in 1..=5u32 {
+            for height in 1..=5u32 {
+                let case = format!("{encoding:?} {width}x{height}");
+                let stride = width * u32::from(encoding.bytes_per_pixel());
+                // NV12 follows the Y plane with an interleaved UV plane of half the height.
+                let rows = match encoding {
+                    RawImageEncoding::Nv12 => height + height.div_ceil(2),
+                    _ => height,
+                };
+                let image = RawImage {
+                    encoding,
+                    width,
+                    height,
+                    stride,
+                    data: vec![0; (stride * rows) as usize].into(),
+                };
+                let both_even = width.is_multiple_of(2) && height.is_multiple_of(2);
+                let odd_bayer = matches!(encoding, RawImageEncoding::Bayer8(_)) && !both_even;
+                let odd_nv12 = encoding == RawImageEncoding::Nv12 && !both_even;
+                let odd_yuv422 =
+                    matches!(encoding, RawImageEncoding::Uyvy | RawImageEncoding::Yuyv)
+                        && !width.is_multiple_of(2);
+
+                let mut buf = Yuv420Vec::new(width, height);
+                match image.to_yuv420(&mut buf) {
+                    Ok(()) => assert!(!odd_bayer && !odd_nv12 && !odd_yuv422, "{case} should fail"),
+                    Err(Error::BayerDimensionsMustBeEven { .. }) => assert!(odd_bayer, "{case}"),
+                    Err(Error::Nv12DimensionsMustBeEven { .. }) => assert!(odd_nv12, "{case}"),
+                    Err(Error::Yuv422WidthMustBeEven { .. }) => assert!(odd_yuv422, "{case}"),
+                    Err(err) => panic!("{case}: {err}"),
+                }
+
+                let uv_len = (width.div_ceil(2) * height.div_ceil(2)) as usize;
+                let (y, u, v) = buf.yuv();
+                assert_eq!(
+                    (y.len(), u.len(), v.len()),
+                    ((width * height) as usize, uv_len, uv_len),
+                    "{case}"
+                );
+            }
+        }
+    }
 }
 
 /// Transcodes the image to YUV 4:2:0 using a discontiguous buffer with end-of-row padding.
