@@ -647,21 +647,25 @@ fn test_small_dimensions() {
                     width,
                     height,
                     stride,
-                    data: vec![0; (stride * rows) as usize].into(),
+                    // Neutral gray in every encoding, so every chroma sample should be 128.
+                    data: vec![0x80; (stride * rows) as usize].into(),
                 };
                 let both_even = width.is_multiple_of(2) && height.is_multiple_of(2);
                 let odd_bayer = matches!(encoding, RawImageEncoding::Bayer8(_)) && !both_even;
                 let odd_nv12 = encoding == RawImageEncoding::Nv12 && !both_even;
                 let odd_yuv422 =
                     matches!(encoding, RawImageEncoding::Uyvy | RawImageEncoding::Yuyv)
-                        && !width.is_multiple_of(2);
+                        && !both_even;
 
                 let mut buf = Yuv420Vec::new(width, height);
-                match image.to_yuv420(&mut buf) {
+                let converted = image.to_yuv420(&mut buf);
+                match &converted {
                     Ok(()) => assert!(!odd_bayer && !odd_nv12 && !odd_yuv422, "{case} should fail"),
                     Err(Error::BayerDimensionsMustBeEven { .. }) => assert!(odd_bayer, "{case}"),
                     Err(Error::Nv12DimensionsMustBeEven { .. }) => assert!(odd_nv12, "{case}"),
-                    Err(Error::Yuv422WidthMustBeEven { .. }) => assert!(odd_yuv422, "{case}"),
+                    Err(
+                        Error::Yuv422WidthMustBeEven { .. } | Error::Yuv422HeightMustBeEven { .. },
+                    ) => assert!(odd_yuv422, "{case}"),
                     Err(err) => panic!("{case}: {err}"),
                 }
 
@@ -672,6 +676,13 @@ fn test_small_dimensions() {
                     ((width * height) as usize, uv_len, uv_len),
                     "{case}"
                 );
+                if converted.is_ok() {
+                    // Includes the last chroma column and row of odd sizes.
+                    assert!(
+                        u.iter().chain(v).all(|&c| c.abs_diff(128) <= 1),
+                        "{case}: u {u:?}, v {v:?}"
+                    );
+                }
             }
         }
     }

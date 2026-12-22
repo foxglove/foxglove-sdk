@@ -294,6 +294,11 @@ impl RawImage<'_> {
             (RawImageEncoding::Uyvy | RawImageEncoding::Yuyv, false, _) => {
                 return Err(Error::Yuv422WidthMustBeEven { width: self.width });
             }
+            (RawImageEncoding::Uyvy | RawImageEncoding::Yuyv, _, false) => {
+                return Err(Error::Yuv422HeightMustBeEven {
+                    height: self.height,
+                });
+            }
             (RawImageEncoding::Nv12, w, h) if !(w && h) => {
                 return Err(Error::Nv12DimensionsMustBeEven {
                     width: self.width,

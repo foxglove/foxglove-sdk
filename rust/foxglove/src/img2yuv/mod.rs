@@ -96,6 +96,12 @@ pub enum Error {
         /// The width of the image.
         width: u32,
     },
+    /// The height of the YUV 4:2:2 image must be even.
+    #[error("yuv422 image height must be even: {height}")]
+    Yuv422HeightMustBeEven {
+        /// The height of the image.
+        height: u32,
+    },
     /// Both dimensions of the NV12 image must be even.
     #[error("nv12 image dimensions must be even: {width}x{height}")]
     Nv12DimensionsMustBeEven {
