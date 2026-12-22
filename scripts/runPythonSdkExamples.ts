@@ -148,6 +148,7 @@ async function getExampleArgs(example: string): Promise<string[]> {
     case "ws-stream-mcap":
     case "ws-playback-control-mcap":
       return ["--file", path.resolve(__dirname, "fixtures/empty.mcap")];
+    case "crash-safe-recording":
     case "write-mcap-file":
       return ["--path", await newTempFile()];
     case "rgb-camera-visualization":
