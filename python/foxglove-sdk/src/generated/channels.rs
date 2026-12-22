@@ -171,11 +171,18 @@ impl ArrowPrimitiveChannel {
     ///     current time is used.
     /// :param sink_id: The ID of the sink to log to. If omitted, the message is logged to all sinks.
     #[pyo3(signature = (msg, *, log_time=None, sink_id=None))]
-    fn log(&self, msg: &messages::ArrowPrimitive, log_time: Option<u64>, sink_id: Option<u64>) {
+    fn log(
+        &self,
+        py: Python<'_>,
+        msg: &messages::ArrowPrimitive,
+        log_time: Option<u64>,
+        sink_id: Option<u64>,
+    ) {
         let metadata = PartialMetadata { log_time };
         let sink_id = sink_id.and_then(NonZero::new).map(SinkId::new);
 
-        self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id);
+        // Sinks may block on I/O; don't hold the GIL while they do.
+        py.detach(|| self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id));
     }
 
     fn __repr__(&self) -> String {
@@ -288,11 +295,18 @@ impl CameraCalibrationChannel {
     ///     current time is used.
     /// :param sink_id: The ID of the sink to log to. If omitted, the message is logged to all sinks.
     #[pyo3(signature = (msg, *, log_time=None, sink_id=None))]
-    fn log(&self, msg: &messages::CameraCalibration, log_time: Option<u64>, sink_id: Option<u64>) {
+    fn log(
+        &self,
+        py: Python<'_>,
+        msg: &messages::CameraCalibration,
+        log_time: Option<u64>,
+        sink_id: Option<u64>,
+    ) {
         let metadata = PartialMetadata { log_time };
         let sink_id = sink_id.and_then(NonZero::new).map(SinkId::new);
 
-        self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id);
+        // Sinks may block on I/O; don't hold the GIL while they do.
+        py.detach(|| self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id));
     }
 
     fn __repr__(&self) -> String {
@@ -405,11 +419,18 @@ impl CircleAnnotationChannel {
     ///     current time is used.
     /// :param sink_id: The ID of the sink to log to. If omitted, the message is logged to all sinks.
     #[pyo3(signature = (msg, *, log_time=None, sink_id=None))]
-    fn log(&self, msg: &messages::CircleAnnotation, log_time: Option<u64>, sink_id: Option<u64>) {
+    fn log(
+        &self,
+        py: Python<'_>,
+        msg: &messages::CircleAnnotation,
+        log_time: Option<u64>,
+        sink_id: Option<u64>,
+    ) {
         let metadata = PartialMetadata { log_time };
         let sink_id = sink_id.and_then(NonZero::new).map(SinkId::new);
 
-        self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id);
+        // Sinks may block on I/O; don't hold the GIL while they do.
+        py.detach(|| self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id));
     }
 
     fn __repr__(&self) -> String {
@@ -522,11 +543,18 @@ impl ColorChannel {
     ///     current time is used.
     /// :param sink_id: The ID of the sink to log to. If omitted, the message is logged to all sinks.
     #[pyo3(signature = (msg, *, log_time=None, sink_id=None))]
-    fn log(&self, msg: &messages::Color, log_time: Option<u64>, sink_id: Option<u64>) {
+    fn log(
+        &self,
+        py: Python<'_>,
+        msg: &messages::Color,
+        log_time: Option<u64>,
+        sink_id: Option<u64>,
+    ) {
         let metadata = PartialMetadata { log_time };
         let sink_id = sink_id.and_then(NonZero::new).map(SinkId::new);
 
-        self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id);
+        // Sinks may block on I/O; don't hold the GIL while they do.
+        py.detach(|| self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id));
     }
 
     fn __repr__(&self) -> String {
@@ -634,11 +662,18 @@ impl CompressedAudioChannel {
     ///     current time is used.
     /// :param sink_id: The ID of the sink to log to. If omitted, the message is logged to all sinks.
     #[pyo3(signature = (msg, *, log_time=None, sink_id=None))]
-    fn log(&self, msg: &messages::CompressedAudio, log_time: Option<u64>, sink_id: Option<u64>) {
+    fn log(
+        &self,
+        py: Python<'_>,
+        msg: &messages::CompressedAudio,
+        log_time: Option<u64>,
+        sink_id: Option<u64>,
+    ) {
         let metadata = PartialMetadata { log_time };
         let sink_id = sink_id.and_then(NonZero::new).map(SinkId::new);
 
-        self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id);
+        // Sinks may block on I/O; don't hold the GIL while they do.
+        py.detach(|| self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id));
     }
 
     fn __repr__(&self) -> String {
@@ -751,11 +786,18 @@ impl CompressedImageChannel {
     ///     current time is used.
     /// :param sink_id: The ID of the sink to log to. If omitted, the message is logged to all sinks.
     #[pyo3(signature = (msg, *, log_time=None, sink_id=None))]
-    fn log(&self, msg: &messages::CompressedImage, log_time: Option<u64>, sink_id: Option<u64>) {
+    fn log(
+        &self,
+        py: Python<'_>,
+        msg: &messages::CompressedImage,
+        log_time: Option<u64>,
+        sink_id: Option<u64>,
+    ) {
         let metadata = PartialMetadata { log_time };
         let sink_id = sink_id.and_then(NonZero::new).map(SinkId::new);
 
-        self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id);
+        // Sinks may block on I/O; don't hold the GIL while they do.
+        py.detach(|| self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id));
     }
 
     fn __repr__(&self) -> String {
@@ -870,6 +912,7 @@ impl CompressedPointCloudChannel {
     #[pyo3(signature = (msg, *, log_time=None, sink_id=None))]
     fn log(
         &self,
+        py: Python<'_>,
         msg: &messages::CompressedPointCloud,
         log_time: Option<u64>,
         sink_id: Option<u64>,
@@ -877,7 +920,8 @@ impl CompressedPointCloudChannel {
         let metadata = PartialMetadata { log_time };
         let sink_id = sink_id.and_then(NonZero::new).map(SinkId::new);
 
-        self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id);
+        // Sinks may block on I/O; don't hold the GIL while they do.
+        py.detach(|| self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id));
     }
 
     fn __repr__(&self) -> String {
@@ -990,11 +1034,18 @@ impl CompressedVideoChannel {
     ///     current time is used.
     /// :param sink_id: The ID of the sink to log to. If omitted, the message is logged to all sinks.
     #[pyo3(signature = (msg, *, log_time=None, sink_id=None))]
-    fn log(&self, msg: &messages::CompressedVideo, log_time: Option<u64>, sink_id: Option<u64>) {
+    fn log(
+        &self,
+        py: Python<'_>,
+        msg: &messages::CompressedVideo,
+        log_time: Option<u64>,
+        sink_id: Option<u64>,
+    ) {
         let metadata = PartialMetadata { log_time };
         let sink_id = sink_id.and_then(NonZero::new).map(SinkId::new);
 
-        self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id);
+        // Sinks may block on I/O; don't hold the GIL while they do.
+        py.detach(|| self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id));
     }
 
     fn __repr__(&self) -> String {
@@ -1107,11 +1158,18 @@ impl CylinderPrimitiveChannel {
     ///     current time is used.
     /// :param sink_id: The ID of the sink to log to. If omitted, the message is logged to all sinks.
     #[pyo3(signature = (msg, *, log_time=None, sink_id=None))]
-    fn log(&self, msg: &messages::CylinderPrimitive, log_time: Option<u64>, sink_id: Option<u64>) {
+    fn log(
+        &self,
+        py: Python<'_>,
+        msg: &messages::CylinderPrimitive,
+        log_time: Option<u64>,
+        sink_id: Option<u64>,
+    ) {
         let metadata = PartialMetadata { log_time };
         let sink_id = sink_id.and_then(NonZero::new).map(SinkId::new);
 
-        self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id);
+        // Sinks may block on I/O; don't hold the GIL while they do.
+        py.detach(|| self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id));
     }
 
     fn __repr__(&self) -> String {
@@ -1224,11 +1282,18 @@ impl CubePrimitiveChannel {
     ///     current time is used.
     /// :param sink_id: The ID of the sink to log to. If omitted, the message is logged to all sinks.
     #[pyo3(signature = (msg, *, log_time=None, sink_id=None))]
-    fn log(&self, msg: &messages::CubePrimitive, log_time: Option<u64>, sink_id: Option<u64>) {
+    fn log(
+        &self,
+        py: Python<'_>,
+        msg: &messages::CubePrimitive,
+        log_time: Option<u64>,
+        sink_id: Option<u64>,
+    ) {
         let metadata = PartialMetadata { log_time };
         let sink_id = sink_id.and_then(NonZero::new).map(SinkId::new);
 
-        self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id);
+        // Sinks may block on I/O; don't hold the GIL while they do.
+        py.detach(|| self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id));
     }
 
     fn __repr__(&self) -> String {
@@ -1341,11 +1406,18 @@ impl EventChannel {
     ///     current time is used.
     /// :param sink_id: The ID of the sink to log to. If omitted, the message is logged to all sinks.
     #[pyo3(signature = (msg, *, log_time=None, sink_id=None))]
-    fn log(&self, msg: &messages::Event, log_time: Option<u64>, sink_id: Option<u64>) {
+    fn log(
+        &self,
+        py: Python<'_>,
+        msg: &messages::Event,
+        log_time: Option<u64>,
+        sink_id: Option<u64>,
+    ) {
         let metadata = PartialMetadata { log_time };
         let sink_id = sink_id.and_then(NonZero::new).map(SinkId::new);
 
-        self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id);
+        // Sinks may block on I/O; don't hold the GIL while they do.
+        py.detach(|| self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id));
     }
 
     fn __repr__(&self) -> String {
@@ -1453,11 +1525,18 @@ impl FrameTransformChannel {
     ///     current time is used.
     /// :param sink_id: The ID of the sink to log to. If omitted, the message is logged to all sinks.
     #[pyo3(signature = (msg, *, log_time=None, sink_id=None))]
-    fn log(&self, msg: &messages::FrameTransform, log_time: Option<u64>, sink_id: Option<u64>) {
+    fn log(
+        &self,
+        py: Python<'_>,
+        msg: &messages::FrameTransform,
+        log_time: Option<u64>,
+        sink_id: Option<u64>,
+    ) {
         let metadata = PartialMetadata { log_time };
         let sink_id = sink_id.and_then(NonZero::new).map(SinkId::new);
 
-        self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id);
+        // Sinks may block on I/O; don't hold the GIL while they do.
+        py.detach(|| self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id));
     }
 
     fn __repr__(&self) -> String {
@@ -1570,11 +1649,18 @@ impl FrameTransformsChannel {
     ///     current time is used.
     /// :param sink_id: The ID of the sink to log to. If omitted, the message is logged to all sinks.
     #[pyo3(signature = (msg, *, log_time=None, sink_id=None))]
-    fn log(&self, msg: &messages::FrameTransforms, log_time: Option<u64>, sink_id: Option<u64>) {
+    fn log(
+        &self,
+        py: Python<'_>,
+        msg: &messages::FrameTransforms,
+        log_time: Option<u64>,
+        sink_id: Option<u64>,
+    ) {
         let metadata = PartialMetadata { log_time };
         let sink_id = sink_id.and_then(NonZero::new).map(SinkId::new);
 
-        self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id);
+        // Sinks may block on I/O; don't hold the GIL while they do.
+        py.detach(|| self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id));
     }
 
     fn __repr__(&self) -> String {
@@ -1687,11 +1773,18 @@ impl GeoJsonChannel {
     ///     current time is used.
     /// :param sink_id: The ID of the sink to log to. If omitted, the message is logged to all sinks.
     #[pyo3(signature = (msg, *, log_time=None, sink_id=None))]
-    fn log(&self, msg: &messages::GeoJson, log_time: Option<u64>, sink_id: Option<u64>) {
+    fn log(
+        &self,
+        py: Python<'_>,
+        msg: &messages::GeoJson,
+        log_time: Option<u64>,
+        sink_id: Option<u64>,
+    ) {
         let metadata = PartialMetadata { log_time };
         let sink_id = sink_id.and_then(NonZero::new).map(SinkId::new);
 
-        self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id);
+        // Sinks may block on I/O; don't hold the GIL while they do.
+        py.detach(|| self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id));
     }
 
     fn __repr__(&self) -> String {
@@ -1799,11 +1892,18 @@ impl GridChannel {
     ///     current time is used.
     /// :param sink_id: The ID of the sink to log to. If omitted, the message is logged to all sinks.
     #[pyo3(signature = (msg, *, log_time=None, sink_id=None))]
-    fn log(&self, msg: &messages::Grid, log_time: Option<u64>, sink_id: Option<u64>) {
+    fn log(
+        &self,
+        py: Python<'_>,
+        msg: &messages::Grid,
+        log_time: Option<u64>,
+        sink_id: Option<u64>,
+    ) {
         let metadata = PartialMetadata { log_time };
         let sink_id = sink_id.and_then(NonZero::new).map(SinkId::new);
 
-        self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id);
+        // Sinks may block on I/O; don't hold the GIL while they do.
+        py.detach(|| self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id));
     }
 
     fn __repr__(&self) -> String {
@@ -1911,11 +2011,18 @@ impl VoxelGridChannel {
     ///     current time is used.
     /// :param sink_id: The ID of the sink to log to. If omitted, the message is logged to all sinks.
     #[pyo3(signature = (msg, *, log_time=None, sink_id=None))]
-    fn log(&self, msg: &messages::VoxelGrid, log_time: Option<u64>, sink_id: Option<u64>) {
+    fn log(
+        &self,
+        py: Python<'_>,
+        msg: &messages::VoxelGrid,
+        log_time: Option<u64>,
+        sink_id: Option<u64>,
+    ) {
         let metadata = PartialMetadata { log_time };
         let sink_id = sink_id.and_then(NonZero::new).map(SinkId::new);
 
-        self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id);
+        // Sinks may block on I/O; don't hold the GIL while they do.
+        py.detach(|| self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id));
     }
 
     fn __repr__(&self) -> String {
@@ -2028,11 +2135,18 @@ impl ImageAnnotationsChannel {
     ///     current time is used.
     /// :param sink_id: The ID of the sink to log to. If omitted, the message is logged to all sinks.
     #[pyo3(signature = (msg, *, log_time=None, sink_id=None))]
-    fn log(&self, msg: &messages::ImageAnnotations, log_time: Option<u64>, sink_id: Option<u64>) {
+    fn log(
+        &self,
+        py: Python<'_>,
+        msg: &messages::ImageAnnotations,
+        log_time: Option<u64>,
+        sink_id: Option<u64>,
+    ) {
         let metadata = PartialMetadata { log_time };
         let sink_id = sink_id.and_then(NonZero::new).map(SinkId::new);
 
-        self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id);
+        // Sinks may block on I/O; don't hold the GIL while they do.
+        py.detach(|| self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id));
     }
 
     fn __repr__(&self) -> String {
@@ -2145,11 +2259,18 @@ impl JointStateChannel {
     ///     current time is used.
     /// :param sink_id: The ID of the sink to log to. If omitted, the message is logged to all sinks.
     #[pyo3(signature = (msg, *, log_time=None, sink_id=None))]
-    fn log(&self, msg: &messages::JointState, log_time: Option<u64>, sink_id: Option<u64>) {
+    fn log(
+        &self,
+        py: Python<'_>,
+        msg: &messages::JointState,
+        log_time: Option<u64>,
+        sink_id: Option<u64>,
+    ) {
         let metadata = PartialMetadata { log_time };
         let sink_id = sink_id.and_then(NonZero::new).map(SinkId::new);
 
-        self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id);
+        // Sinks may block on I/O; don't hold the GIL while they do.
+        py.detach(|| self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id));
     }
 
     fn __repr__(&self) -> String {
@@ -2262,11 +2383,18 @@ impl JointStatesChannel {
     ///     current time is used.
     /// :param sink_id: The ID of the sink to log to. If omitted, the message is logged to all sinks.
     #[pyo3(signature = (msg, *, log_time=None, sink_id=None))]
-    fn log(&self, msg: &messages::JointStates, log_time: Option<u64>, sink_id: Option<u64>) {
+    fn log(
+        &self,
+        py: Python<'_>,
+        msg: &messages::JointStates,
+        log_time: Option<u64>,
+        sink_id: Option<u64>,
+    ) {
         let metadata = PartialMetadata { log_time };
         let sink_id = sink_id.and_then(NonZero::new).map(SinkId::new);
 
-        self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id);
+        // Sinks may block on I/O; don't hold the GIL while they do.
+        py.detach(|| self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id));
     }
 
     fn __repr__(&self) -> String {
@@ -2379,11 +2507,18 @@ impl KeyValuePairChannel {
     ///     current time is used.
     /// :param sink_id: The ID of the sink to log to. If omitted, the message is logged to all sinks.
     #[pyo3(signature = (msg, *, log_time=None, sink_id=None))]
-    fn log(&self, msg: &messages::KeyValuePair, log_time: Option<u64>, sink_id: Option<u64>) {
+    fn log(
+        &self,
+        py: Python<'_>,
+        msg: &messages::KeyValuePair,
+        log_time: Option<u64>,
+        sink_id: Option<u64>,
+    ) {
         let metadata = PartialMetadata { log_time };
         let sink_id = sink_id.and_then(NonZero::new).map(SinkId::new);
 
-        self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id);
+        // Sinks may block on I/O; don't hold the GIL while they do.
+        py.detach(|| self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id));
     }
 
     fn __repr__(&self) -> String {
@@ -2496,11 +2631,18 @@ impl LaserScanChannel {
     ///     current time is used.
     /// :param sink_id: The ID of the sink to log to. If omitted, the message is logged to all sinks.
     #[pyo3(signature = (msg, *, log_time=None, sink_id=None))]
-    fn log(&self, msg: &messages::LaserScan, log_time: Option<u64>, sink_id: Option<u64>) {
+    fn log(
+        &self,
+        py: Python<'_>,
+        msg: &messages::LaserScan,
+        log_time: Option<u64>,
+        sink_id: Option<u64>,
+    ) {
         let metadata = PartialMetadata { log_time };
         let sink_id = sink_id.and_then(NonZero::new).map(SinkId::new);
 
-        self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id);
+        // Sinks may block on I/O; don't hold the GIL while they do.
+        py.detach(|| self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id));
     }
 
     fn __repr__(&self) -> String {
@@ -2613,11 +2755,18 @@ impl LinePrimitiveChannel {
     ///     current time is used.
     /// :param sink_id: The ID of the sink to log to. If omitted, the message is logged to all sinks.
     #[pyo3(signature = (msg, *, log_time=None, sink_id=None))]
-    fn log(&self, msg: &messages::LinePrimitive, log_time: Option<u64>, sink_id: Option<u64>) {
+    fn log(
+        &self,
+        py: Python<'_>,
+        msg: &messages::LinePrimitive,
+        log_time: Option<u64>,
+        sink_id: Option<u64>,
+    ) {
         let metadata = PartialMetadata { log_time };
         let sink_id = sink_id.and_then(NonZero::new).map(SinkId::new);
 
-        self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id);
+        // Sinks may block on I/O; don't hold the GIL while they do.
+        py.detach(|| self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id));
     }
 
     fn __repr__(&self) -> String {
@@ -2730,11 +2879,18 @@ impl LocationFixChannel {
     ///     current time is used.
     /// :param sink_id: The ID of the sink to log to. If omitted, the message is logged to all sinks.
     #[pyo3(signature = (msg, *, log_time=None, sink_id=None))]
-    fn log(&self, msg: &messages::LocationFix, log_time: Option<u64>, sink_id: Option<u64>) {
+    fn log(
+        &self,
+        py: Python<'_>,
+        msg: &messages::LocationFix,
+        log_time: Option<u64>,
+        sink_id: Option<u64>,
+    ) {
         let metadata = PartialMetadata { log_time };
         let sink_id = sink_id.and_then(NonZero::new).map(SinkId::new);
 
-        self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id);
+        // Sinks may block on I/O; don't hold the GIL while they do.
+        py.detach(|| self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id));
     }
 
     fn __repr__(&self) -> String {
@@ -2847,11 +3003,18 @@ impl LocationFixesChannel {
     ///     current time is used.
     /// :param sink_id: The ID of the sink to log to. If omitted, the message is logged to all sinks.
     #[pyo3(signature = (msg, *, log_time=None, sink_id=None))]
-    fn log(&self, msg: &messages::LocationFixes, log_time: Option<u64>, sink_id: Option<u64>) {
+    fn log(
+        &self,
+        py: Python<'_>,
+        msg: &messages::LocationFixes,
+        log_time: Option<u64>,
+        sink_id: Option<u64>,
+    ) {
         let metadata = PartialMetadata { log_time };
         let sink_id = sink_id.and_then(NonZero::new).map(SinkId::new);
 
-        self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id);
+        // Sinks may block on I/O; don't hold the GIL while they do.
+        py.detach(|| self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id));
     }
 
     fn __repr__(&self) -> String {
@@ -2964,11 +3127,18 @@ impl LogChannel {
     ///     current time is used.
     /// :param sink_id: The ID of the sink to log to. If omitted, the message is logged to all sinks.
     #[pyo3(signature = (msg, *, log_time=None, sink_id=None))]
-    fn log(&self, msg: &messages::Log, log_time: Option<u64>, sink_id: Option<u64>) {
+    fn log(
+        &self,
+        py: Python<'_>,
+        msg: &messages::Log,
+        log_time: Option<u64>,
+        sink_id: Option<u64>,
+    ) {
         let metadata = PartialMetadata { log_time };
         let sink_id = sink_id.and_then(NonZero::new).map(SinkId::new);
 
-        self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id);
+        // Sinks may block on I/O; don't hold the GIL while they do.
+        py.detach(|| self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id));
     }
 
     fn __repr__(&self) -> String {
@@ -3078,6 +3248,7 @@ impl SceneEntityDeletionChannel {
     #[pyo3(signature = (msg, *, log_time=None, sink_id=None))]
     fn log(
         &self,
+        py: Python<'_>,
         msg: &messages::SceneEntityDeletion,
         log_time: Option<u64>,
         sink_id: Option<u64>,
@@ -3085,7 +3256,8 @@ impl SceneEntityDeletionChannel {
         let metadata = PartialMetadata { log_time };
         let sink_id = sink_id.and_then(NonZero::new).map(SinkId::new);
 
-        self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id);
+        // Sinks may block on I/O; don't hold the GIL while they do.
+        py.detach(|| self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id));
     }
 
     fn __repr__(&self) -> String {
@@ -3198,11 +3370,18 @@ impl SceneEntityChannel {
     ///     current time is used.
     /// :param sink_id: The ID of the sink to log to. If omitted, the message is logged to all sinks.
     #[pyo3(signature = (msg, *, log_time=None, sink_id=None))]
-    fn log(&self, msg: &messages::SceneEntity, log_time: Option<u64>, sink_id: Option<u64>) {
+    fn log(
+        &self,
+        py: Python<'_>,
+        msg: &messages::SceneEntity,
+        log_time: Option<u64>,
+        sink_id: Option<u64>,
+    ) {
         let metadata = PartialMetadata { log_time };
         let sink_id = sink_id.and_then(NonZero::new).map(SinkId::new);
 
-        self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id);
+        // Sinks may block on I/O; don't hold the GIL while they do.
+        py.detach(|| self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id));
     }
 
     fn __repr__(&self) -> String {
@@ -3315,11 +3494,18 @@ impl SceneUpdateChannel {
     ///     current time is used.
     /// :param sink_id: The ID of the sink to log to. If omitted, the message is logged to all sinks.
     #[pyo3(signature = (msg, *, log_time=None, sink_id=None))]
-    fn log(&self, msg: &messages::SceneUpdate, log_time: Option<u64>, sink_id: Option<u64>) {
+    fn log(
+        &self,
+        py: Python<'_>,
+        msg: &messages::SceneUpdate,
+        log_time: Option<u64>,
+        sink_id: Option<u64>,
+    ) {
         let metadata = PartialMetadata { log_time };
         let sink_id = sink_id.and_then(NonZero::new).map(SinkId::new);
 
-        self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id);
+        // Sinks may block on I/O; don't hold the GIL while they do.
+        py.detach(|| self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id));
     }
 
     fn __repr__(&self) -> String {
@@ -3432,11 +3618,18 @@ impl ModelPrimitiveChannel {
     ///     current time is used.
     /// :param sink_id: The ID of the sink to log to. If omitted, the message is logged to all sinks.
     #[pyo3(signature = (msg, *, log_time=None, sink_id=None))]
-    fn log(&self, msg: &messages::ModelPrimitive, log_time: Option<u64>, sink_id: Option<u64>) {
+    fn log(
+        &self,
+        py: Python<'_>,
+        msg: &messages::ModelPrimitive,
+        log_time: Option<u64>,
+        sink_id: Option<u64>,
+    ) {
         let metadata = PartialMetadata { log_time };
         let sink_id = sink_id.and_then(NonZero::new).map(SinkId::new);
 
-        self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id);
+        // Sinks may block on I/O; don't hold the GIL while they do.
+        py.detach(|| self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id));
     }
 
     fn __repr__(&self) -> String {
@@ -3549,11 +3742,18 @@ impl OdometryChannel {
     ///     current time is used.
     /// :param sink_id: The ID of the sink to log to. If omitted, the message is logged to all sinks.
     #[pyo3(signature = (msg, *, log_time=None, sink_id=None))]
-    fn log(&self, msg: &messages::Odometry, log_time: Option<u64>, sink_id: Option<u64>) {
+    fn log(
+        &self,
+        py: Python<'_>,
+        msg: &messages::Odometry,
+        log_time: Option<u64>,
+        sink_id: Option<u64>,
+    ) {
         let metadata = PartialMetadata { log_time };
         let sink_id = sink_id.and_then(NonZero::new).map(SinkId::new);
 
-        self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id);
+        // Sinks may block on I/O; don't hold the GIL while they do.
+        py.detach(|| self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id));
     }
 
     fn __repr__(&self) -> String {
@@ -3666,11 +3866,18 @@ impl PackedElementFieldChannel {
     ///     current time is used.
     /// :param sink_id: The ID of the sink to log to. If omitted, the message is logged to all sinks.
     #[pyo3(signature = (msg, *, log_time=None, sink_id=None))]
-    fn log(&self, msg: &messages::PackedElementField, log_time: Option<u64>, sink_id: Option<u64>) {
+    fn log(
+        &self,
+        py: Python<'_>,
+        msg: &messages::PackedElementField,
+        log_time: Option<u64>,
+        sink_id: Option<u64>,
+    ) {
         let metadata = PartialMetadata { log_time };
         let sink_id = sink_id.and_then(NonZero::new).map(SinkId::new);
 
-        self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id);
+        // Sinks may block on I/O; don't hold the GIL while they do.
+        py.detach(|| self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id));
     }
 
     fn __repr__(&self) -> String {
@@ -3783,11 +3990,18 @@ impl Point2Channel {
     ///     current time is used.
     /// :param sink_id: The ID of the sink to log to. If omitted, the message is logged to all sinks.
     #[pyo3(signature = (msg, *, log_time=None, sink_id=None))]
-    fn log(&self, msg: &messages::Point2, log_time: Option<u64>, sink_id: Option<u64>) {
+    fn log(
+        &self,
+        py: Python<'_>,
+        msg: &messages::Point2,
+        log_time: Option<u64>,
+        sink_id: Option<u64>,
+    ) {
         let metadata = PartialMetadata { log_time };
         let sink_id = sink_id.and_then(NonZero::new).map(SinkId::new);
 
-        self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id);
+        // Sinks may block on I/O; don't hold the GIL while they do.
+        py.detach(|| self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id));
     }
 
     fn __repr__(&self) -> String {
@@ -3895,11 +4109,18 @@ impl Point3Channel {
     ///     current time is used.
     /// :param sink_id: The ID of the sink to log to. If omitted, the message is logged to all sinks.
     #[pyo3(signature = (msg, *, log_time=None, sink_id=None))]
-    fn log(&self, msg: &messages::Point3, log_time: Option<u64>, sink_id: Option<u64>) {
+    fn log(
+        &self,
+        py: Python<'_>,
+        msg: &messages::Point3,
+        log_time: Option<u64>,
+        sink_id: Option<u64>,
+    ) {
         let metadata = PartialMetadata { log_time };
         let sink_id = sink_id.and_then(NonZero::new).map(SinkId::new);
 
-        self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id);
+        // Sinks may block on I/O; don't hold the GIL while they do.
+        py.detach(|| self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id));
     }
 
     fn __repr__(&self) -> String {
@@ -4007,11 +4228,18 @@ impl Point3InFrameChannel {
     ///     current time is used.
     /// :param sink_id: The ID of the sink to log to. If omitted, the message is logged to all sinks.
     #[pyo3(signature = (msg, *, log_time=None, sink_id=None))]
-    fn log(&self, msg: &messages::Point3InFrame, log_time: Option<u64>, sink_id: Option<u64>) {
+    fn log(
+        &self,
+        py: Python<'_>,
+        msg: &messages::Point3InFrame,
+        log_time: Option<u64>,
+        sink_id: Option<u64>,
+    ) {
         let metadata = PartialMetadata { log_time };
         let sink_id = sink_id.and_then(NonZero::new).map(SinkId::new);
 
-        self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id);
+        // Sinks may block on I/O; don't hold the GIL while they do.
+        py.detach(|| self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id));
     }
 
     fn __repr__(&self) -> String {
@@ -4124,11 +4352,18 @@ impl PointCloudChannel {
     ///     current time is used.
     /// :param sink_id: The ID of the sink to log to. If omitted, the message is logged to all sinks.
     #[pyo3(signature = (msg, *, log_time=None, sink_id=None))]
-    fn log(&self, msg: &messages::PointCloud, log_time: Option<u64>, sink_id: Option<u64>) {
+    fn log(
+        &self,
+        py: Python<'_>,
+        msg: &messages::PointCloud,
+        log_time: Option<u64>,
+        sink_id: Option<u64>,
+    ) {
         let metadata = PartialMetadata { log_time };
         let sink_id = sink_id.and_then(NonZero::new).map(SinkId::new);
 
-        self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id);
+        // Sinks may block on I/O; don't hold the GIL while they do.
+        py.detach(|| self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id));
     }
 
     fn __repr__(&self) -> String {
@@ -4241,11 +4476,18 @@ impl PointsAnnotationChannel {
     ///     current time is used.
     /// :param sink_id: The ID of the sink to log to. If omitted, the message is logged to all sinks.
     #[pyo3(signature = (msg, *, log_time=None, sink_id=None))]
-    fn log(&self, msg: &messages::PointsAnnotation, log_time: Option<u64>, sink_id: Option<u64>) {
+    fn log(
+        &self,
+        py: Python<'_>,
+        msg: &messages::PointsAnnotation,
+        log_time: Option<u64>,
+        sink_id: Option<u64>,
+    ) {
         let metadata = PartialMetadata { log_time };
         let sink_id = sink_id.and_then(NonZero::new).map(SinkId::new);
 
-        self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id);
+        // Sinks may block on I/O; don't hold the GIL while they do.
+        py.detach(|| self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id));
     }
 
     fn __repr__(&self) -> String {
@@ -4358,11 +4600,18 @@ impl PoseChannel {
     ///     current time is used.
     /// :param sink_id: The ID of the sink to log to. If omitted, the message is logged to all sinks.
     #[pyo3(signature = (msg, *, log_time=None, sink_id=None))]
-    fn log(&self, msg: &messages::Pose, log_time: Option<u64>, sink_id: Option<u64>) {
+    fn log(
+        &self,
+        py: Python<'_>,
+        msg: &messages::Pose,
+        log_time: Option<u64>,
+        sink_id: Option<u64>,
+    ) {
         let metadata = PartialMetadata { log_time };
         let sink_id = sink_id.and_then(NonZero::new).map(SinkId::new);
 
-        self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id);
+        // Sinks may block on I/O; don't hold the GIL while they do.
+        py.detach(|| self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id));
     }
 
     fn __repr__(&self) -> String {
@@ -4470,11 +4719,18 @@ impl PoseInFrameChannel {
     ///     current time is used.
     /// :param sink_id: The ID of the sink to log to. If omitted, the message is logged to all sinks.
     #[pyo3(signature = (msg, *, log_time=None, sink_id=None))]
-    fn log(&self, msg: &messages::PoseInFrame, log_time: Option<u64>, sink_id: Option<u64>) {
+    fn log(
+        &self,
+        py: Python<'_>,
+        msg: &messages::PoseInFrame,
+        log_time: Option<u64>,
+        sink_id: Option<u64>,
+    ) {
         let metadata = PartialMetadata { log_time };
         let sink_id = sink_id.and_then(NonZero::new).map(SinkId::new);
 
-        self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id);
+        // Sinks may block on I/O; don't hold the GIL while they do.
+        py.detach(|| self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id));
     }
 
     fn __repr__(&self) -> String {
@@ -4587,11 +4843,18 @@ impl PosesInFrameChannel {
     ///     current time is used.
     /// :param sink_id: The ID of the sink to log to. If omitted, the message is logged to all sinks.
     #[pyo3(signature = (msg, *, log_time=None, sink_id=None))]
-    fn log(&self, msg: &messages::PosesInFrame, log_time: Option<u64>, sink_id: Option<u64>) {
+    fn log(
+        &self,
+        py: Python<'_>,
+        msg: &messages::PosesInFrame,
+        log_time: Option<u64>,
+        sink_id: Option<u64>,
+    ) {
         let metadata = PartialMetadata { log_time };
         let sink_id = sink_id.and_then(NonZero::new).map(SinkId::new);
 
-        self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id);
+        // Sinks may block on I/O; don't hold the GIL while they do.
+        py.detach(|| self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id));
     }
 
     fn __repr__(&self) -> String {
@@ -4704,11 +4967,18 @@ impl QuaternionChannel {
     ///     current time is used.
     /// :param sink_id: The ID of the sink to log to. If omitted, the message is logged to all sinks.
     #[pyo3(signature = (msg, *, log_time=None, sink_id=None))]
-    fn log(&self, msg: &messages::Quaternion, log_time: Option<u64>, sink_id: Option<u64>) {
+    fn log(
+        &self,
+        py: Python<'_>,
+        msg: &messages::Quaternion,
+        log_time: Option<u64>,
+        sink_id: Option<u64>,
+    ) {
         let metadata = PartialMetadata { log_time };
         let sink_id = sink_id.and_then(NonZero::new).map(SinkId::new);
 
-        self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id);
+        // Sinks may block on I/O; don't hold the GIL while they do.
+        py.detach(|| self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id));
     }
 
     fn __repr__(&self) -> String {
@@ -4821,11 +5091,18 @@ impl RawAudioChannel {
     ///     current time is used.
     /// :param sink_id: The ID of the sink to log to. If omitted, the message is logged to all sinks.
     #[pyo3(signature = (msg, *, log_time=None, sink_id=None))]
-    fn log(&self, msg: &messages::RawAudio, log_time: Option<u64>, sink_id: Option<u64>) {
+    fn log(
+        &self,
+        py: Python<'_>,
+        msg: &messages::RawAudio,
+        log_time: Option<u64>,
+        sink_id: Option<u64>,
+    ) {
         let metadata = PartialMetadata { log_time };
         let sink_id = sink_id.and_then(NonZero::new).map(SinkId::new);
 
-        self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id);
+        // Sinks may block on I/O; don't hold the GIL while they do.
+        py.detach(|| self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id));
     }
 
     fn __repr__(&self) -> String {
@@ -4938,11 +5215,18 @@ impl RawImageChannel {
     ///     current time is used.
     /// :param sink_id: The ID of the sink to log to. If omitted, the message is logged to all sinks.
     #[pyo3(signature = (msg, *, log_time=None, sink_id=None))]
-    fn log(&self, msg: &messages::RawImage, log_time: Option<u64>, sink_id: Option<u64>) {
+    fn log(
+        &self,
+        py: Python<'_>,
+        msg: &messages::RawImage,
+        log_time: Option<u64>,
+        sink_id: Option<u64>,
+    ) {
         let metadata = PartialMetadata { log_time };
         let sink_id = sink_id.and_then(NonZero::new).map(SinkId::new);
 
-        self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id);
+        // Sinks may block on I/O; don't hold the GIL while they do.
+        py.detach(|| self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id));
     }
 
     fn __repr__(&self) -> String {
@@ -5055,11 +5339,18 @@ impl SpherePrimitiveChannel {
     ///     current time is used.
     /// :param sink_id: The ID of the sink to log to. If omitted, the message is logged to all sinks.
     #[pyo3(signature = (msg, *, log_time=None, sink_id=None))]
-    fn log(&self, msg: &messages::SpherePrimitive, log_time: Option<u64>, sink_id: Option<u64>) {
+    fn log(
+        &self,
+        py: Python<'_>,
+        msg: &messages::SpherePrimitive,
+        log_time: Option<u64>,
+        sink_id: Option<u64>,
+    ) {
         let metadata = PartialMetadata { log_time };
         let sink_id = sink_id.and_then(NonZero::new).map(SinkId::new);
 
-        self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id);
+        // Sinks may block on I/O; don't hold the GIL while they do.
+        py.detach(|| self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id));
     }
 
     fn __repr__(&self) -> String {
@@ -5172,11 +5463,18 @@ impl TextAnnotationChannel {
     ///     current time is used.
     /// :param sink_id: The ID of the sink to log to. If omitted, the message is logged to all sinks.
     #[pyo3(signature = (msg, *, log_time=None, sink_id=None))]
-    fn log(&self, msg: &messages::TextAnnotation, log_time: Option<u64>, sink_id: Option<u64>) {
+    fn log(
+        &self,
+        py: Python<'_>,
+        msg: &messages::TextAnnotation,
+        log_time: Option<u64>,
+        sink_id: Option<u64>,
+    ) {
         let metadata = PartialMetadata { log_time };
         let sink_id = sink_id.and_then(NonZero::new).map(SinkId::new);
 
-        self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id);
+        // Sinks may block on I/O; don't hold the GIL while they do.
+        py.detach(|| self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id));
     }
 
     fn __repr__(&self) -> String {
@@ -5289,11 +5587,18 @@ impl TextPrimitiveChannel {
     ///     current time is used.
     /// :param sink_id: The ID of the sink to log to. If omitted, the message is logged to all sinks.
     #[pyo3(signature = (msg, *, log_time=None, sink_id=None))]
-    fn log(&self, msg: &messages::TextPrimitive, log_time: Option<u64>, sink_id: Option<u64>) {
+    fn log(
+        &self,
+        py: Python<'_>,
+        msg: &messages::TextPrimitive,
+        log_time: Option<u64>,
+        sink_id: Option<u64>,
+    ) {
         let metadata = PartialMetadata { log_time };
         let sink_id = sink_id.and_then(NonZero::new).map(SinkId::new);
 
-        self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id);
+        // Sinks may block on I/O; don't hold the GIL while they do.
+        py.detach(|| self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id));
     }
 
     fn __repr__(&self) -> String {
@@ -5408,6 +5713,7 @@ impl TriangleListPrimitiveChannel {
     #[pyo3(signature = (msg, *, log_time=None, sink_id=None))]
     fn log(
         &self,
+        py: Python<'_>,
         msg: &messages::TriangleListPrimitive,
         log_time: Option<u64>,
         sink_id: Option<u64>,
@@ -5415,7 +5721,8 @@ impl TriangleListPrimitiveChannel {
         let metadata = PartialMetadata { log_time };
         let sink_id = sink_id.and_then(NonZero::new).map(SinkId::new);
 
-        self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id);
+        // Sinks may block on I/O; don't hold the GIL while they do.
+        py.detach(|| self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id));
     }
 
     fn __repr__(&self) -> String {
@@ -5528,11 +5835,18 @@ impl Vector2Channel {
     ///     current time is used.
     /// :param sink_id: The ID of the sink to log to. If omitted, the message is logged to all sinks.
     #[pyo3(signature = (msg, *, log_time=None, sink_id=None))]
-    fn log(&self, msg: &messages::Vector2, log_time: Option<u64>, sink_id: Option<u64>) {
+    fn log(
+        &self,
+        py: Python<'_>,
+        msg: &messages::Vector2,
+        log_time: Option<u64>,
+        sink_id: Option<u64>,
+    ) {
         let metadata = PartialMetadata { log_time };
         let sink_id = sink_id.and_then(NonZero::new).map(SinkId::new);
 
-        self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id);
+        // Sinks may block on I/O; don't hold the GIL while they do.
+        py.detach(|| self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id));
     }
 
     fn __repr__(&self) -> String {
@@ -5640,11 +5954,18 @@ impl Vector3Channel {
     ///     current time is used.
     /// :param sink_id: The ID of the sink to log to. If omitted, the message is logged to all sinks.
     #[pyo3(signature = (msg, *, log_time=None, sink_id=None))]
-    fn log(&self, msg: &messages::Vector3, log_time: Option<u64>, sink_id: Option<u64>) {
+    fn log(
+        &self,
+        py: Python<'_>,
+        msg: &messages::Vector3,
+        log_time: Option<u64>,
+        sink_id: Option<u64>,
+    ) {
         let metadata = PartialMetadata { log_time };
         let sink_id = sink_id.and_then(NonZero::new).map(SinkId::new);
 
-        self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id);
+        // Sinks may block on I/O; don't hold the GIL while they do.
+        py.detach(|| self.0.log_with_meta_to_sink(&msg.0, metadata, sink_id));
     }
 
     fn __repr__(&self) -> String {
