@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+from bisect import bisect_right
+from collections import defaultdict
 from collections.abc import Iterator, Mapping, Sequence
+from contextlib import closing
 from random import Random
 from typing import TYPE_CHECKING, Any, Literal, TypeVar
 
 import torch.distributed as distributed
-from torch import Tensor, as_tensor, int64, tensor
-from torch.utils.data import IterableDataset, get_worker_info
+from torch import Generator, Tensor, as_tensor, int64, randperm, tensor
+from torch.utils.data import Dataset, IterableDataset, get_worker_info
 
-from .reader import ClientFactory, ReadEpisode, _Plan, _plan
+from .reader import ClientFactory, EpisodeReader, ReadEpisode, _Plan, _plan
+from .samples import CameraFrames, Latest, Next, SampleSpec
 from .splits import DatasetSplit, SplitName
 from .storage import ObjectStoreFactory
 
@@ -18,6 +22,7 @@ if TYPE_CHECKING:
     from .reader import _Episode
 
 _T = TypeVar("_T")
+_Sample = dict[str, Any]
 
 
 def to_image_tensor(frame: Mapping[str, Any]) -> Tensor:
@@ -92,10 +97,7 @@ class TorchDataset(IterableDataset[_T]):
                 for batch in DataLoader(ds, batch_size=8):
                     ...
         """
-        if isinstance(epoch, bool) or not isinstance(epoch, int):
-            raise TypeError("epoch must be an integer")
-        if not 0 <= epoch < 2**63:
-            raise ValueError("epoch must be between 0 and 2**63 - 1")
+        _validate_epoch(epoch)
         if self._epoch is not None:
             self._epoch.fill_(epoch)
 
@@ -111,6 +113,132 @@ class TorchDataset(IterableDataset[_T]):
         if worker is not None:
             episodes = episodes[worker.id :: worker.num_workers]
         return self._plan.read(episodes, self._read_episode)
+
+
+def _validate_epoch(epoch: int) -> None:
+    if isinstance(epoch, bool) or not isinstance(epoch, int):
+        raise TypeError("epoch must be an integer")
+    if not 0 <= epoch < 2**63:
+        raise ValueError("epoch must be between 0 and 2**63 - 1")
+
+
+def _resolve_rank(rank: int | None, world_size: int | None) -> tuple[int, int]:
+    if (rank is None) != (world_size is None):
+        raise ValueError("rank and world_size must be provided together")
+    if rank is None or world_size is None:
+        active = distributed.is_available() and distributed.is_initialized()
+        rank = distributed.get_rank() if active else 0
+        world_size = distributed.get_world_size() if active else 1
+    if not 0 <= rank < world_size:
+        raise ValueError("Require world_size > 0 and 0 <= rank < world_size")
+    return rank, world_size
+
+
+class TorchSampleDataset(Dataset[_Sample]):
+    """A rank's map-style view of the eligible samples created by :func:`read_samples`."""
+
+    def __init__(
+        self,
+        plan: _Plan,
+        spec: SampleSpec,
+        rank: int,
+        world_size: int,
+        *,
+        shuffle: bool,
+        seed: int,
+    ) -> None:
+        self._plan = plan
+        self._spec = spec
+        self._rank = rank
+        self._world_size = world_size
+        self._seed = seed
+        self._epoch = (
+            tensor(0, dtype=int64, device="cpu").share_memory_() if shuffle else None
+        )
+        self._permutation: tuple[int, Tensor] | None = None
+        self._offsets = [0]
+
+        def count(episode: EpisodeReader) -> Iterator[int]:
+            yield sum(1 for _ in spec(episode))
+
+        for size in plan.read(plan.episodes, count):
+            self._offsets.append(self._offsets[-1] + size)
+
+    def __len__(self) -> int:
+        return len(range(self._rank, self._offsets[-1], self._world_size))
+
+    def __getstate__(self) -> dict[str, Any]:
+        state = self.__dict__.copy()
+        # Each process recreates this lazily for its current epoch.
+        state["_permutation"] = None
+        return state
+
+    def set_epoch(self, epoch: int) -> None:
+        """Select the shuffled sample order for the next DataLoader pass.
+
+        Call this on every rank after the previous pass and before starting the
+        next pass. Spawned and persistent workers see updates. The initial epoch
+        is zero. Without shuffling, the order stays the same.
+        """
+        _validate_epoch(epoch)
+        if self._epoch is not None:
+            self._epoch.fill_(epoch)
+
+    def _sample_order(self) -> Tensor | None:
+        if self._epoch is None:
+            return None
+        epoch = int(self._epoch.item())
+        cached = self._permutation
+        if cached is None or cached[0] != epoch:
+            generator = Generator(device="cpu").manual_seed(
+                (self._seed + epoch) % 2**64
+            )
+            cached = (
+                epoch,
+                randperm(self._offsets[-1], generator=generator, device="cpu"),
+            )
+            self._permutation = cached
+        return cached[1]
+
+    def __getitem__(self, index: int) -> _Sample:
+        return self.__getitems__([index])[0]
+
+    def __getitems__(self, indices: list[int]) -> list[_Sample]:
+        """Read each episode needed by a batch once and restore requested order."""
+        size = len(self)
+        if any(not 0 <= index < size for index in indices):
+            raise IndexError("sample index out of range")
+        if not indices:
+            return []
+
+        global_indices = [self._rank + index * self._world_size for index in indices]
+        order = self._sample_order()
+        if order is not None:
+            global_indices = order[global_indices].tolist()
+
+        requested: dict[str, dict[int, list[int]]] = {}
+        episodes = []
+        for position, global_index in enumerate(global_indices):
+            episode_index = bisect_right(self._offsets, global_index) - 1
+            episode = self._plan.episodes[episode_index]
+            ordinal = global_index - self._offsets[episode_index]
+            if episode.id not in requested:
+                requested[episode.id] = defaultdict(list)
+                episodes.append(episode)
+            requested[episode.id][ordinal].append(position)
+
+        def collect(episode: EpisodeReader) -> Iterator[tuple[int, _Sample]]:
+            positions = requested[episode.id]
+            with closing(self._spec(episode)) as samples:
+                for ordinal, sample in enumerate(samples):
+                    for position in positions.pop(ordinal, []):
+                        yield position, sample
+                    if not positions:
+                        return
+            raise RuntimeError("Sample count changed since indexing")
+
+        rows = dict(self._plan.read(episodes, collect))
+        return [rows[position] for position in range(len(indices))]
 
 
 def read_dataset(
@@ -239,16 +367,7 @@ def read_dataset(
             raise ValueError("seed must be nonnegative")
         if not shuffle:
             raise ValueError("seed requires shuffle=True")
-    if (rank is None) != (world_size is None):
-        raise ValueError("rank and world_size must be provided together")
-    if rank is None or world_size is None:
-        active = distributed.is_available() and distributed.is_initialized()
-        resolved_rank = distributed.get_rank() if active else 0
-        resolved_world_size = distributed.get_world_size() if active else 1
-    else:
-        resolved_rank, resolved_world_size = rank, world_size
-    if not 0 <= resolved_rank < resolved_world_size:
-        raise ValueError("Require world_size > 0 and 0 <= rank < world_size")
+    resolved_rank, resolved_world_size = _resolve_rank(rank, world_size)
     return TorchDataset(
         _plan(
             dataset_id,
@@ -267,4 +386,94 @@ def read_dataset(
         resolved_world_size,
         shuffle=shuffle,
         seed=0 if seed is None else seed,
+    )
+
+
+def read_samples(
+    dataset_id: str,
+    *,
+    version: int,
+    anchor: CameraFrames,
+    fields: Mapping[str, Latest | Next],
+    incomplete: Literal["drop"] = "drop",
+    shuffle: bool = True,
+    seed: int = 42,
+    source: Literal["foxglove", "object_storage"] = "foxglove",
+    split_config: DatasetSplit | None = None,
+    split: SplitName | None = None,
+    properties_query: str | None = None,
+    client_factory: ClientFactory | None = None,
+    object_store_factory: ObjectStoreFactory | None = None,
+    rank: int | None = None,
+    world_size: int | None = None,
+) -> TorchSampleDataset:
+    """Read camera-anchored samples in a reproducible sample order.
+
+    The camera image and each selected field become entries in a sample
+    dictionary. Samples missing any required field are dropped before shuffling.
+    Install ``foxglove-sdk[torch,video]`` to use this reader.
+
+    Each rank scans the selected episodes during this call to count eligible
+    samples and retains episode offsets. For each episode needed by a batch,
+    the reader reloads the full field-topic streams and decodes camera frames
+    through the last sample requested from that episode. Shuffling across long
+    episodes can involve substantial repeated I/O and decoding. With
+    ``shuffle=True``, each consuming process holds an 8-byte integer per eligible
+    sample in its permutation for the current epoch.
+    For a sequential streaming pass, use :func:`read_dataset` with a
+    :class:`~foxglove.datasets.samples.SampleSpec` callback.
+
+    :param dataset_id: ID of the dataset.
+    :param version: Dataset version number. Use a committed version to ensure all
+        ranks index the same episodes.
+    :param anchor: Camera topic and output name for the decoded RGB frame.
+    :param fields: Output names mapped to Latest or Next field selectors.
+    :param incomplete: ``"drop"`` skips frames with missing fields.
+    :param shuffle: Permute all eligible samples before partitioning them by rank.
+        If false, use episode ID order and camera order within each episode.
+        Use DataLoader's default sequential sampler. Call ``set_epoch`` on the
+        returned dataset between passes to select a new permutation.
+    :param seed: Nonnegative seed shared by all ranks, combined with the epoch.
+    :param rank: Distributed rank. If omitted, infer it from ``torch.distributed``.
+    :param world_size: Number of ranks. If omitted, infer it from
+        ``torch.distributed``. Ranks cover disjoint samples without padding and
+        can get different numbers of batches. For distributed training that
+        requires equal step counts, compute the minimum ``len(loader)`` across
+        ranks and stop every rank after that many batches.
+    :param source: Read through Foxglove or directly from indexed object storage,
+        as in :func:`read_dataset`. Use spawned DataLoader workers for cloud storage.
+    :param split_config: Recording-safe split configuration, as in :func:`read_dataset`.
+    :param split: Select the train, validation, or test split.
+    :param properties_query: Server-side episode-property filter.
+    :param client_factory: Optional API client factory, as in :func:`read_dataset`.
+    :param object_store_factory: Optional object store factory, as in :func:`read_dataset`.
+    :returns: A map-style PyTorch dataset for the current rank.
+    """
+    if incomplete != "drop":
+        raise ValueError("incomplete must be 'drop'")
+    if not isinstance(shuffle, bool):
+        raise TypeError("shuffle must be a bool")
+    if isinstance(seed, bool) or not isinstance(seed, int):
+        raise TypeError("seed must be an integer")
+    if seed < 0:
+        raise ValueError("seed must be nonnegative")
+    resolved_rank, resolved_world_size = _resolve_rank(rank, world_size)
+    spec = SampleSpec(anchor, fields)
+    return TorchSampleDataset(
+        _plan(
+            dataset_id,
+            version,
+            spec.topics,
+            client_factory,
+            object_store_factory,
+            source=source,
+            split_config=split_config,
+            split=split,
+            properties_query=properties_query,
+        ),
+        spec,
+        resolved_rank,
+        resolved_world_size,
+        shuffle=shuffle,
+        seed=seed,
     )
