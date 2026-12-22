@@ -96,6 +96,12 @@ pub enum Error {
         /// The width of the image.
         width: u32,
     },
+    /// The height of the YUV 4:2:2 image must be even.
+    #[error("yuv422 image height must be even: {height}")]
+    Yuv422HeightMustBeEven {
+        /// The height of the image.
+        height: u32,
+    },
     /// Both dimensions of the NV12 image must be even.
     #[error("nv12 image dimensions must be even: {width}x{height}")]
     Nv12DimensionsMustBeEven {
@@ -151,8 +157,8 @@ pub trait Yuv420Buffer {
         let (y_stride, u_stride, v_stride) = self.yuv_strides();
         for (which, stride, row_size) in [
             ("y", y_stride, width as usize),
-            ("u", u_stride, width as usize / 2),
-            ("v", v_stride, width as usize / 2),
+            ("u", u_stride, width.div_ceil(2) as usize),
+            ("v", v_stride, width.div_ceil(2) as usize),
         ] {
             if (stride as usize) < row_size {
                 return Err(Error::StrideTooSmall {
@@ -165,10 +171,11 @@ pub trait Yuv420Buffer {
 
         // Check that each plane is large enough.
         let (y, u, v) = self.yuv();
+        let uv_height = height.div_ceil(2) as usize;
         for (which, actual, expect) in [
             ("y", y.len(), y_stride as usize * height as usize),
-            ("u", u.len(), u_stride as usize * height as usize / 2),
-            ("v", v.len(), v_stride as usize * height as usize / 2),
+            ("u", u.len(), u_stride as usize * uv_height),
+            ("v", v.len(), v_stride as usize * uv_height),
         ] {
             if actual < expect {
                 return Err(Error::BufferTooSmall {
@@ -195,22 +202,19 @@ pub struct Yuv420Vec {
 }
 impl Yuv420Vec {
     /// Allocates a new YUV 4:2:0 buffer for an image of the provided dimensions.
-    ///
-    /// # Panics
-    ///
-    /// Panics if width or height is not even. YUV 4:2:0 requires even dimensions
-    /// for proper chroma subsampling.
     pub fn new(width: u32, height: u32) -> Self {
-        assert!(
-            width.is_multiple_of(2) && height.is_multiple_of(2),
-            "YUV 4:2:0 requires even dimensions, got {width}x{height}"
-        );
-        let len = ((width as usize * height as usize) / 2) * 3;
+        let len = width as usize * height as usize + 2 * Self::uv_len(width, height);
         Self {
             data: vec![0; len],
             width,
             height,
         }
+    }
+
+    /// Returns the size of each chroma plane. Each chroma sample covers a 2x2 block of pixels, so
+    /// odd dimensions round up.
+    fn uv_len(width: u32, height: u32) -> usize {
+        width.div_ceil(2) as usize * height.div_ceil(2) as usize
     }
 }
 impl Yuv420Buffer for Yuv420Vec {
@@ -220,7 +224,7 @@ impl Yuv420Buffer for Yuv420Vec {
 
     fn yuv(&self) -> (&[u8], &[u8], &[u8]) {
         let ylen = self.width as usize * self.height as usize;
-        let ulen = ylen / 4;
+        let ulen = Self::uv_len(self.width, self.height);
         let (y, uv) = self.data.split_at(ylen);
         let (u, v) = uv.split_at(ulen);
         (y, u, v)
@@ -228,14 +232,15 @@ impl Yuv420Buffer for Yuv420Vec {
 
     fn yuv_mut(&mut self) -> (&mut [u8], &mut [u8], &mut [u8]) {
         let ylen = self.width as usize * self.height as usize;
-        let ulen = ylen / 4;
+        let ulen = Self::uv_len(self.width, self.height);
         let (y, uv) = self.data.split_at_mut(ylen);
         let (u, v) = uv.split_at_mut(ulen);
         (y, u, v)
     }
 
     fn yuv_strides(&self) -> (u32, u32, u32) {
-        (self.width, self.width / 2, self.width / 2)
+        let uv_stride = self.width.div_ceil(2);
+        (self.width, uv_stride, uv_stride)
     }
 }
 
