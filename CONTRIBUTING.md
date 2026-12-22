@@ -2,7 +2,7 @@
 
 ## Generating schemas
 
-Schemas are defined in [internal/schemas.ts](internal/schemas.ts). After modifying this file, you will need to regenerate the language-specific definitions.
+Schemas are defined in [typescript/schemas/src/internal/schemas.ts](typescript/schemas/src/internal/schemas.ts). After modifying this file, you will need to regenerate the language-specific definitions.
 
 We commit generated files to git for several reasons:
 
