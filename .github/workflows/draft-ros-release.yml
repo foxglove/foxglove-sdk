@@ -79,7 +79,7 @@ jobs:
       fail-fast: false
       matrix:
         arch: [x86_64, aarch64]
-        distro: [humble, jazzy, kilted, lyrical, rolling]
+        distro: [humble, jazzy, lyrical, rolling]
         package: [bridge, msgs]
         include:
           - arch: x86_64

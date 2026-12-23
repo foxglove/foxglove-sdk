@@ -4,7 +4,7 @@
 # includes to include paths.
 
 cmake_minimum_required(VERSION 3.22)
-project(foxglove-sdk VERSION 0.33.0)
+project(foxglove-sdk VERSION 0.34.0)
 
 # Enable ccache if available
 find_program(CCACHE_PROGRAM ccache)
@@ -328,6 +328,7 @@ set(foxglove_test_srcs
     "foxglove/tests/test_mcap.cpp"
     "foxglove/tests/test_messages.cpp"
     "foxglove/tests/test_parameter.cpp"
+    "foxglove/tests/test_remote_data_loader_backend.cpp"
     "foxglove/tests/test_system_info.cpp"
     "foxglove/tests/test_websocket.cpp"
 )
@@ -336,7 +337,7 @@ set_property(TARGET tests PROPERTY CXX_STANDARD 17)
 set_property(TARGET tests PROPERTY CXX_STANDARD_REQUIRED True)
 target_compile_options(tests PUBLIC ${SANITIZER_COMPILE_OPTIONS})
 target_link_options(tests PUBLIC ${SANITIZER_LINK_OPTIONS})
-target_link_libraries(tests PRIVATE foxglove_cpp_shared Catch2::Catch2WithMain nlohmann_json::nlohmann_json websockets)
+target_link_libraries(tests PRIVATE foxglove_cpp_shared Catch2::Catch2WithMain nlohmann_json::nlohmann_json websockets base64)
 # Suppress warnings from third-party headers by treating them as system includes.
 # SYSTEM on FetchContent_Declare requires CMake 3.25+, so we add system includes manually.
 get_target_property(LWS_INCLUDE_DIRS websockets INTERFACE_INCLUDE_DIRECTORIES)

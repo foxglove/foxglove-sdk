@@ -7,9 +7,9 @@
 /// @ref foxglove::remote_data_loader_backend::StreamedSource with the resulting topics and schemas.
 /// See @ref foxglove::remote_data_loader_backend::Manifest for a full example.
 ///
-/// @note This header requires [nlohmann/json](https://github.com/nlohmann/json) and
-/// [tobiaslocker/base64](https://github.com/tobiaslocker/base64) to be available on the include
-/// path.
+/// @note This header requires [nlohmann/json](https://github.com/nlohmann/json) for the inline
+/// manifest serializer and [tobiaslocker/base64](https://github.com/tobiaslocker/base64) for schema
+/// encoding. Both libraries must be available on the include path.
 
 #include <foxglove/schema.hpp>
 
@@ -17,10 +17,12 @@
 
 #include <base64.hpp>
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 /// The foxglove namespace.
@@ -78,6 +80,14 @@ struct StreamedSource {
   std::string end_time;
 };
 
+/// @brief A named record of string-valued metadata.
+struct MetadataRecord {
+  /// @brief Name of the record.
+  std::string name;
+  /// @brief Key-value pairs in the record.
+  std::map<std::string, std::string> metadata;
+};
+
 /// @brief Manifest of upstream sources returned by the manifest endpoint.
 ///
 /// @code{.cpp}
@@ -100,6 +110,10 @@ struct StreamedSource {
 /// rdl::Manifest manifest;
 /// manifest.name = "Flight ABC123";
 /// manifest.sources = {std::move(source)};
+/// manifest.metadata = std::vector<rdl::MetadataRecord>{
+///   {"Flight", {{"flight_id", "ABC123"}}},
+///   {"Recorder", {{"sample_rate_hz", "1"}}},
+/// };
 ///
 /// std::string json_str = rdl::toJsonString(manifest);
 /// @endcode
@@ -108,6 +122,8 @@ struct Manifest {
   std::optional<std::string> name;
   /// @brief Data sources in this manifest.
   std::vector<StreamedSource> sources;
+  /// @brief Named metadata records associated with this recording or session.
+  std::optional<std::vector<MetadataRecord>> metadata;
 };
 
 // ============================================================================
@@ -172,6 +188,13 @@ inline std::string toJsonString(const Manifest& m) {
   };
   if (m.name.has_value()) {
     j["name"] = *m.name;
+  }
+  if (m.metadata.has_value()) {
+    Json metadata = Json::array();
+    for (const auto& record : *m.metadata) {
+      metadata.push_back({{"name", record.name}, {"metadata", record.metadata}});
+    }
+    j["metadata"] = std::move(metadata);
   }
   return j.dump();
 }
