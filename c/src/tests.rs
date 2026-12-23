@@ -1,13 +1,18 @@
-use std::pin::pin;
+use std::{pin::pin, sync::Arc};
 
 use crate::{
-    CircleAnnotation, FoxglovePointsAnnotationType, FoxgloveString, FoxgloveTimestamp,
-    ImageAnnotations, KeyValuePair, Point2, PointsAnnotation, TextAnnotation,
+    CircleAnnotation, FoxgloveError, FoxglovePointsAnnotationType, FoxgloveString,
+    FoxgloveTimestamp, ImageAnnotations, KeyValuePair, Point2, PointsAnnotation, TextAnnotation,
     arena::{Arena, BorrowToNative},
+    channel::{
+        FoxgloveCustomWriter, FoxgloveMcapOptions, foxglove_mcap_close, foxglove_mcap_open,
+        foxglove_mcap_options_default,
+    },
+    channel_descriptor::FoxgloveChannelDescriptor,
     generated_types::{Color, Point3, Pose, Quaternion, TriangleListPrimitive, Vector3},
 };
 use foxglove::messages::TriangleListPrimitive as NativeTriangleListPrimitive;
-use std::ffi::c_char;
+use std::ffi::{c_char, c_int, c_void};
 
 #[test]
 fn test_foxglove_string_as_utf8_str() {
@@ -416,4 +421,86 @@ fn test_mcap_options_default_matches_write_options() {
         "FoxgloveMcapOptions defaults diverge from mcap::WriteOptions::default(). \
          Update foxglove_mcap_options_default() in channel.rs to match."
     );
+}
+
+/// Verify that `sink_channel_filter` applies when writing to a custom writer, as it does when
+/// writing to a file.
+#[test]
+fn test_mcap_custom_writer_applies_channel_filter() {
+    unsafe extern "C" fn write(
+        context: *mut c_void,
+        data: *const u8,
+        len: usize,
+        _error: *mut i32,
+    ) -> usize {
+        // Safety: the context is the `Vec<u8>` below, which outlives the writer.
+        let output = unsafe { &mut *context.cast::<Vec<u8>>() };
+        // Safety: the writer passes a valid buffer of `len` bytes.
+        output.extend_from_slice(unsafe { std::slice::from_raw_parts(data, len) });
+        len
+    }
+
+    unsafe extern "C" fn flush(_context: *mut c_void) -> i32 {
+        0
+    }
+
+    // With `disable_seeking`, this is only used to query the current position.
+    unsafe extern "C" fn seek(
+        context: *mut c_void,
+        _pos: i64,
+        _whence: c_int,
+        new_pos: *mut u64,
+    ) -> i32 {
+        // Safety: the context is the `Vec<u8>` below, and `new_pos` is a valid out pointer.
+        unsafe { *new_pos = (*context.cast::<Vec<u8>>()).len() as u64 };
+        0
+    }
+
+    unsafe extern "C" fn is_topic_1(
+        _context: *const c_void,
+        channel: *const FoxgloveChannelDescriptor,
+    ) -> bool {
+        // Safety: the descriptor is valid for the duration of the callback.
+        unsafe { &*channel }.0.topic() == "/1"
+    }
+
+    let context = foxglove::Context::new();
+    let mut output: Vec<u8> = Vec::new();
+    let custom_writer = FoxgloveCustomWriter {
+        context: (&raw mut output).cast(),
+        write_fn: Some(write),
+        flush_fn: Some(flush),
+        seek_fn: Some(seek),
+    };
+    let options = FoxgloveMcapOptions {
+        context: Arc::as_ptr(&context),
+        custom_writer: &raw const custom_writer,
+        disable_seeking: true,
+        sink_channel_filter: Some(is_topic_1),
+        ..foxglove_mcap_options_default()
+    };
+
+    let mut writer = std::ptr::null_mut();
+    // Safety: `options` and everything it points to outlive the writer.
+    let error = unsafe { foxglove_mcap_open(&options, &raw mut writer) };
+    assert_eq!(error, FoxgloveError::Ok);
+
+    for topic in ["/1", "/2"] {
+        let channel = context
+            .channel_builder(topic)
+            .message_encoding("json")
+            .build_raw()
+            .expect("failed to create channel");
+        channel.log(b"{}");
+    }
+
+    // Safety: `writer` was created by `foxglove_mcap_open` and is closed only once.
+    let error = unsafe { foxglove_mcap_close(writer.as_mut()) };
+    assert_eq!(error, FoxgloveError::Ok);
+
+    let topics: Vec<String> = mcap::MessageStream::new(&output)
+        .expect("failed to read mcap")
+        .map(|msg| msg.expect("failed to read message").channel.topic.clone())
+        .collect();
+    assert_eq!(topics, ["/1"]);
 }
