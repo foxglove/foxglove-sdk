@@ -148,6 +148,106 @@ fn test_array_of_enum_serialization() {
     }
 }
 
+/// Returns the name and number of each value of the enum type of a message's field, in the order
+/// that they're declared in the schema.
+fn get_enum_values(schema: &Schema, field_name: &str) -> Vec<(String, i32)> {
+    let field_descriptor = get_message_descriptor(schema)
+        .get_field_by_name(field_name)
+        .unwrap_or_else(|| panic!("Field '{field_name}' not found"));
+    let kind = field_descriptor.kind();
+    let enum_descriptor = kind.as_enum().expect("Field should be an enum");
+    // `EnumDescriptor::values` sorts by number, so read the underlying proto.
+    enum_descriptor
+        .enum_descriptor_proto()
+        .value
+        .iter()
+        .map(|value| (value.name().to_string(), value.number()))
+        .collect()
+}
+
+#[test]
+fn test_enum_schema_uses_discriminants() {
+    #[derive(Clone, Copy, Encode)]
+    enum Gapped {
+        A,
+        B = 5,
+        C,
+    }
+
+    #[derive(Encode)]
+    struct GappedMessage {
+        value: Gapped,
+    }
+
+    let schema = GappedMessage::get_schema().expect("Failed to get schema");
+    assert_eq!(
+        get_enum_values(&schema, "value"),
+        [("A".into(), 0), ("B".into(), 5), ("C".into(), 6)]
+    );
+}
+
+#[test]
+fn test_enum_schema_starts_with_zero_variant() {
+    #[derive(Clone, Copy, Encode)]
+    enum Direction {
+        Reverse = -1,
+        Stopped = 0,
+        Forward = 1,
+    }
+
+    #[derive(Encode)]
+    struct DirectionMessage {
+        value: Direction,
+    }
+
+    let schema = DirectionMessage::get_schema().expect("Failed to get schema");
+    assert_eq!(
+        get_enum_values(&schema, "value"),
+        [
+            ("Stopped".into(), 0),
+            ("Reverse".into(), -1),
+            ("Forward".into(), 1)
+        ]
+    );
+}
+
+#[test]
+fn test_enum_with_variant_named_none() {
+    #[derive(Clone, Copy, Encode)]
+    enum Tool {
+        None,
+        Gripper,
+    }
+    // `None` now refers to `Tool::None`, which must not affect the derived code.
+    #[allow(unused_imports)]
+    use Tool::*;
+
+    #[derive(Encode)]
+    struct ToolMessage {
+        value: Tool,
+    }
+
+    let schema = ToolMessage::get_schema().expect("Failed to get schema");
+    assert_eq!(
+        get_enum_values(&schema, "value"),
+        [("None".into(), 0), ("Gripper".into(), 1)]
+    );
+}
+
+#[test]
+fn test_enum_schema_without_zero_variant_adds_unspecified() {
+    let schema = TestMessage::get_schema().expect("Failed to get schema");
+    assert_eq!(
+        get_enum_values(&schema, "a"),
+        [
+            ("TestEnum_UNSPECIFIED".into(), 0),
+            ("ValueNeg".into(), -10),
+            ("ValueOne".into(), 1),
+            ("Value2".into(), 2)
+        ]
+    );
+}
+
 fn get_message_descriptor(schema: &Schema) -> MessageDescriptor {
     let descriptor_set = prost_types::FileDescriptorSet::decode(schema.data.as_ref())
         .expect("Failed to decode descriptor set");
