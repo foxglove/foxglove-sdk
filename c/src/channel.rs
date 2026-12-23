@@ -355,6 +355,12 @@ unsafe fn do_foxglove_mcap_open(
         let context = ManuallyDrop::new(unsafe { Arc::from_raw(context) });
         builder = builder.context(&context);
     }
+    if let Some(sink_channel_filter) = options.sink_channel_filter {
+        builder = builder.channel_filter(Arc::new(ChannelFilter::new(
+            options.sink_channel_filter_context,
+            sink_channel_filter,
+        )));
+    }
 
     let writer_variant = if !options.custom_writer.is_null() {
         // Use custom writer
@@ -398,12 +404,6 @@ unsafe fn do_foxglove_mcap_open(
             .write(true)
             .open(path)
             .map_err(foxglove::FoxgloveError::IoError)?;
-        if let Some(sink_channel_filter) = options.sink_channel_filter {
-            builder = builder.channel_filter(Arc::new(ChannelFilter::new(
-                options.sink_channel_filter_context,
-                sink_channel_filter,
-            )));
-        }
         let writer = builder.create(BufWriter::new(file))?;
         McapWriterVariant::File(writer)
     };

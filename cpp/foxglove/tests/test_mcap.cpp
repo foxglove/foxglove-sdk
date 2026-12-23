@@ -654,6 +654,47 @@ TEST_CASE("Custom writer basic functionality") {
   REQUIRE_THAT(custom_content, ContainsSubstring("Point2"));
 }
 
+TEST_CASE("Custom writer channel filtering") {
+  auto context = foxglove::Context::create();
+
+  std::string content;
+  uint64_t position = 0;
+  foxglove::CustomWriter custom_writer;
+  custom_writer.write = [&content,
+                         &position](const uint8_t* data, size_t len, int* error) -> size_t {
+    *error = 0;
+    content.append(reinterpret_cast<const char*>(data), len);
+    position += len;
+    return len;
+  };
+  custom_writer.flush = []() -> int {
+    return 0;
+  };
+  custom_writer.seek = foxglove::noSeekFn(&position);
+
+  foxglove::McapWriterOptions options;
+  options.context = context;
+  options.custom_writer = custom_writer;
+  options.disable_seeking = true;
+  options.compression = foxglove::McapCompression::None;
+  options.sink_channel_filter = [](const foxglove::ChannelDescriptor& channel) -> bool {
+    return channel.topic() == "/1";
+  };
+  auto writer_result = foxglove::McapWriter::create(options);
+  auto writer = std::move(requireValue(writer_result));
+
+  for (const std::string topic : {"/1", "/2"}) {
+    auto result = foxglove::RawChannel::create(topic, "json", std::nullopt, context);
+    auto channel = std::move(requireValue(result));
+    std::string data = "Topic " + topic + " msg";
+    channel.log(reinterpret_cast<const std::byte*>(data.data()), data.size());
+  }
+  REQUIRE(writer.close() == foxglove::FoxgloveError::Ok);
+
+  REQUIRE_THAT(content, ContainsSubstring("Topic /1 msg"));
+  REQUIRE_THAT(content, !ContainsSubstring("Topic /2 msg"));
+}
+
 TEST_CASE_METHOD(McapTestFile, "Write single attachment to MCAP") {
   auto context = foxglove::Context::create();
 
