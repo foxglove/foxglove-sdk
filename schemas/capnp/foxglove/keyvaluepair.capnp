@@ -3,7 +3,7 @@
 @0xea4e0f21eaec6825;
 
 using Cxx = import "/capnp/c++.capnp";
-$Cxx.namespace("foxglove");
+$Cxx.namespace("foxglove::capnproto");
 
 # A key with its associated value
 struct KeyValuePair {

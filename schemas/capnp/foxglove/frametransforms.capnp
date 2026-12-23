@@ -3,7 +3,7 @@
 @0xfe5fba4b7c417a20;
 
 using Cxx = import "/capnp/c++.capnp";
-$Cxx.namespace("foxglove");
+$Cxx.namespace("foxglove::capnproto");
 
 using FrameTransform = import "frametransform.capnp".FrameTransform;
 

@@ -3,7 +3,7 @@
 @0xde2ca2174147a7c7;
 
 using Cxx = import "/capnp/c++.capnp";
-$Cxx.namespace("foxglove");
+$Cxx.namespace("foxglove::capnproto");
 
 using SceneEntity = import "sceneentity.capnp".SceneEntity;
 using SceneEntityDeletion = import "sceneentitydeletion.capnp".SceneEntityDeletion;

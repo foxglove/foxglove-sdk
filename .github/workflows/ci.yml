@@ -49,7 +49,7 @@ jobs:
       - name: Build the standalone Rust Cap'n Proto example
         run: |
           bash "$GITHUB_WORKSPACE/.github/scripts/apt-retry.sh" --no-install-recommends capnproto libcapnp-dev
-          cargo build --manifest-path examples/capnproto/rust/Cargo.toml
+          cargo build --manifest-path rust/examples/capnproto/Cargo.toml
 
       # Validate that we can build without default features.
       - run: cargo build -p foxglove --no-default-features

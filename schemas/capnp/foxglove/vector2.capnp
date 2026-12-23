@@ -3,7 +3,7 @@
 @0xf18f1adf72060447;
 
 using Cxx = import "/capnp/c++.capnp";
-$Cxx.namespace("foxglove");
+$Cxx.namespace("foxglove::capnproto");
 
 # A vector in 2D space that represents a direction only
 struct Vector2 {

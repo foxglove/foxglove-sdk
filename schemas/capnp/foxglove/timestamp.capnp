@@ -3,7 +3,7 @@
 @0xe776952dcf277fd2;
 
 using Cxx = import "/capnp/c++.capnp";
-$Cxx.namespace("foxglove");
+$Cxx.namespace("foxglove::capnproto");
 
 # A timestamp composed of seconds and nanoseconds
 struct Timestamp {

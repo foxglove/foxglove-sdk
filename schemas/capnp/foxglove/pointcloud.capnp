@@ -3,7 +3,7 @@
 @0xa86f7c705d78fdb4;
 
 using Cxx = import "/capnp/c++.capnp";
-$Cxx.namespace("foxglove");
+$Cxx.namespace("foxglove::capnproto");
 
 using PackedElementField = import "packedelementfield.capnp".PackedElementField;
 using Pose = import "pose.capnp".Pose;

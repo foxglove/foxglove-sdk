@@ -3,7 +3,7 @@
 @0x80b4c845a6cd936e;
 
 using Cxx = import "/capnp/c++.capnp";
-$Cxx.namespace("foxglove");
+$Cxx.namespace("foxglove::capnproto");
 
 using Color = import "color.capnp".Color;
 using KeyValuePair = import "keyvaluepair.capnp".KeyValuePair;
@@ -13,16 +13,16 @@ using Vector3 = import "vector3.capnp".Vector3;
 # Type of position covariance
 enum PositionCovarianceType {
   # Unknown position covariance type
-  unknown @0;
+  unknown @0 $Cxx.name("PositionCovarianceTypeUnknown");
 
   # Position covariance is approximated
-  approximated @1;
+  approximated @1 $Cxx.name("PositionCovarianceTypeApproximated");
 
   # Position covariance is per-axis, so put it along the diagonal
-  diagonalKnown @2;
+  diagonalKnown @2 $Cxx.name("PositionCovarianceTypeDiagonalKnown");
 
   # Position covariance of the fix is known
-  known @3;
+  known @3 $Cxx.name("PositionCovarianceTypeKnown");
 }
 
 # A navigation satellite fix for any Global Navigation Satellite System

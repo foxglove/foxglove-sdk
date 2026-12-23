@@ -3,17 +3,17 @@
 @0xadc9ba0fe9d67b50;
 
 using Cxx = import "/capnp/c++.capnp";
-$Cxx.namespace("foxglove");
+$Cxx.namespace("foxglove::capnproto");
 
 using Timestamp = import "timestamp.capnp".Timestamp;
 
 # An enumeration indicating which entities should match a SceneEntityDeletion command
 enum SceneEntityDeletionType {
   # Delete the existing entity on the same topic that has the provided `id`
-  matchingId @0;
+  matchingId @0 $Cxx.name("SceneEntityDeletionTypeMatchingId");
 
   # Delete all existing entities on the same topic
-  all @1;
+  all @1 $Cxx.name("SceneEntityDeletionTypeAll");
 }
 
 # Command to remove previously published entities

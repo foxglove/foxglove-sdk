@@ -3,7 +3,7 @@
 @0xb7e1b0baa83da018;
 
 using Cxx = import "/capnp/c++.capnp";
-$Cxx.namespace("foxglove");
+$Cxx.namespace("foxglove::capnproto");
 
 using Timestamp = import "timestamp.capnp".Timestamp;
 

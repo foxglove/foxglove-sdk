@@ -1,5 +1,5 @@
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let custom = "..";
+    let custom = "../../../python/foxglove-sdk-examples/capnproto";
     let standard = "../../../schemas/capnp/foxglove";
     println!("cargo:rerun-if-changed={custom}/telemetry.capnp");
     println!("cargo:rerun-if-changed={custom}/sensor.capnp");

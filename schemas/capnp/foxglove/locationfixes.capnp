@@ -3,7 +3,7 @@
 @0xab514bf9924e3668;
 
 using Cxx = import "/capnp/c++.capnp";
-$Cxx.namespace("foxglove");
+$Cxx.namespace("foxglove::capnproto");
 
 using LocationFix = import "locationfix.capnp".LocationFix;
 

@@ -12,7 +12,7 @@ members = [
   "rust/remote_access_tests",
 ]
 
-exclude = ["rust/examples/rgb_camera_visualization"]
+exclude = ["rust/examples/capnproto", "rust/examples/rgb_camera_visualization"]
 
 [workspace.package]
 version = "0.33.0"

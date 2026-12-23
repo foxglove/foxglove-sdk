@@ -3,7 +3,7 @@
 @0xfba48fbf321e98d1;
 
 using Cxx = import "/capnp/c++.capnp";
-$Cxx.namespace("foxglove");
+$Cxx.namespace("foxglove::capnproto");
 
 # The state of a single joint (revolute or prismatic).
 struct JointState {

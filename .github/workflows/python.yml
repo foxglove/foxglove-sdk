@@ -60,7 +60,7 @@ jobs:
         run: |
           bash "$GITHUB_WORKSPACE/.github/scripts/apt-retry.sh" --no-install-recommends capnproto libcapnp-dev
           uv --directory python/foxglove-sdk run --with pycapnp --with mcap --with websockets \
-            pytest -o testpaths= ../../examples/capnproto/test_recordings.py
+            pytest -o testpaths= ../foxglove-sdk-examples/capnproto/test_recordings.py
 
   schemas:
     runs-on: ubuntu-latest

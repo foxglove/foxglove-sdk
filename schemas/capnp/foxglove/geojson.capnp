@@ -3,7 +3,7 @@
 @0xcd6f48373ef3036e;
 
 using Cxx = import "/capnp/c++.capnp";
-$Cxx.namespace("foxglove");
+$Cxx.namespace("foxglove::capnproto");
 
 # GeoJSON data for annotating maps
 struct GeoJSON {

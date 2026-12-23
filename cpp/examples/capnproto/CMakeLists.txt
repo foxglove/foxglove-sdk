@@ -6,7 +6,7 @@ find_package(foxglove-sdk CONFIG REQUIRED)
 foxglove_sdk_add_cpp_library(foxglove_wrapper TYPE STATIC)
 
 set(schemas "${CMAKE_CURRENT_LIST_DIR}/../../../schemas/capnp/foxglove")
-set(example "${CMAKE_CURRENT_LIST_DIR}/..")
+set(example "${CMAKE_CURRENT_LIST_DIR}/../../../python/foxglove-sdk-examples/capnproto")
 cmake_path(NORMAL_PATH schemas)
 cmake_path(NORMAL_PATH example)
 set(CAPNPC_SRC_PREFIX "${example}")
@@ -15,7 +15,6 @@ capnp_generate_cpp(custom_sources custom_headers "${example}/telemetry.capnp" "$
 set(CAPNPC_SRC_PREFIX "${schemas}")
 capnp_generate_cpp(standard_sources standard_headers
   "${schemas}/pointcloud.capnp"
-  "${schemas}/log.capnp"
   "${schemas}/packedelementfield.capnp"
   "${schemas}/pose.capnp"
   "${schemas}/quaternion.capnp"

@@ -3,7 +3,7 @@
 @0xb7ebbf58b87864ea;
 
 using Cxx = import "/capnp/c++.capnp";
-$Cxx.namespace("foxglove");
+$Cxx.namespace("foxglove::capnproto");
 
 # A color in RGBA format
 struct Color {

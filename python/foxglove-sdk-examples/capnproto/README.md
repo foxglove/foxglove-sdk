@@ -7,8 +7,8 @@ Python `Channel`, C++ `RawChannel`, and Rust `ChannelBuilder::build_raw()` accep
 Install the [Cap’n Proto compiler and standard schemas](https://capnproto.org/install.html). From the SDK repository root, compile one `CodeGeneratorRequest` per root schema. The compiler includes each root’s imported types.
 
 ```sh
-capnp compile --src-prefix=examples/capnproto -o- \
-  examples/capnproto/telemetry.capnp > telemetry.schema
+capnp compile --src-prefix=python/foxglove-sdk-examples/capnproto -o- \
+  python/foxglove-sdk-examples/capnproto/telemetry.capnp > telemetry.schema
 capnp compile --src-prefix=schemas/capnp -o- \
   schemas/capnp/foxglove/pointcloud.capnp > pointcloud.schema
 ```
@@ -23,13 +23,13 @@ Serialize each message as one unpacked, stream-framed message. The framing inclu
 
 ```sh
 python -m pip install foxglove-sdk pycapnp
-python examples/capnproto/record.py python.mcap
+python python/foxglove-sdk-examples/capnproto/record.py python.mcap
 ```
 
-**C++** generates bindings with `capnp compile -oc++` through CMake. The generated standard types use the `foxglove` namespace. Cap’n Proto `LogLevel` is exposed as `foxglove::LogMessageLevel` to distinguish it from the SDK’s stderr log level. Set `FOXGLOVE_DIST` to a [C++ SDK distribution](../../cpp/README.md#consuming-the-dist-via-cmake) built for your platform. If Cap’n Proto is installed in a nonstandard location, add its installation prefix to `CMAKE_PREFIX_PATH` as well.
+**C++** generates bindings with `capnp compile -oc++` through CMake. The generated standard types use the `foxglove::capnproto` namespace. Generated enum values carry the enum name as a prefix, as in `LogLevel::LOG_LEVEL_DEBUG`, to avoid macro collisions. Set `FOXGLOVE_DIST` to a [C++ SDK distribution](../../../cpp/README.md#consuming-the-dist-via-cmake) built for your platform. If Cap’n Proto is installed in a nonstandard location, add its installation prefix to `CMAKE_PREFIX_PATH` as well.
 
 ```sh
-cmake -S examples/capnproto/cpp -B build/capnp-example -DCMAKE_PREFIX_PATH="$FOXGLOVE_DIST"
+cmake -S cpp/examples/capnproto -B build/capnp-example -DCMAKE_PREFIX_PATH="$FOXGLOVE_DIST"
 cmake --build build/capnp-example
 build/capnp-example/capnp_example cpp.mcap telemetry.schema pointcloud.schema
 ```
@@ -37,7 +37,7 @@ build/capnp-example/capnp_example cpp.mcap telemetry.schema pointcloud.schema
 **Rust** generates bindings with `capnpc` in the example’s build script. The example has its own Cargo workspace and dependencies.
 
 ```sh
-cargo run --manifest-path examples/capnproto/rust/Cargo.toml -- \
+cargo run --manifest-path rust/examples/capnproto/Cargo.toml -- \
   rust.mcap telemetry.schema pointcloud.schema
 ```
 
@@ -45,7 +45,7 @@ Use a `McapWriter` (or `open_mcap` in Python) to record. To stream the same chan
 
 ## Standard schema generation
 
-The sources under [`schemas/capnp/foxglove`](../../schemas/capnp/foxglove/) are generated from the same [schema definitions](../../typescript/schemas/src/internal/schemas.ts) as the other encodings. Use the sources from your SDK revision to compile descriptors and bindings. Standard messages use the same raw-channel API as custom messages. The regular SDK message classes and typed channels keep their existing encodings.
+The sources under [`schemas/capnp/foxglove`](../../../schemas/capnp/foxglove/) are generated from the same [schema definitions](../../../typescript/schemas/src/internal/schemas.ts) as the other encodings. Use the sources from your SDK revision to compile descriptors and bindings. Standard messages use the same raw-channel API as custom messages. The regular SDK message classes and typed channels keep their existing encodings.
 
 Field names follow Cap’n Proto casing rules. Optional pointer fields use null for absence. Optional scalar fields use a nullable struct with a `value` field so that an absent value and a present zero remain distinguishable. Generated comments document fixed lengths, which Cap’n Proto `List` does not enforce.
 
@@ -53,10 +53,10 @@ Run `make generate` after changing the shared definitions. Give new fields the n
 
 ## Verify a recording
 
-Use an SDK build from this checkout to run the WebSocket checks. The SDK can be built from the Python source directory with the [Python SDK build prerequisites](../../python/foxglove-sdk/README.md).
+Use an SDK build from this checkout to run the WebSocket checks. The SDK can be built from the Python source directory with the [Python SDK build prerequisites](../../foxglove-sdk/README.md).
 
 ```sh
 python -m pip install ./python/foxglove-sdk pycapnp mcap pytest websockets
-python -m pytest examples/capnproto/test_recordings.py
-python examples/capnproto/test_recordings.py python.mcap cpp.mcap rust.mcap
+python -m pytest python/foxglove-sdk-examples/capnproto/test_recordings.py
+python python/foxglove-sdk-examples/capnproto/test_recordings.py python.mcap cpp.mcap rust.mcap
 ```

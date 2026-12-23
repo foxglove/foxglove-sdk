@@ -3,7 +3,7 @@
 @0xfb018d3fc50333dd;
 
 using Cxx = import "/capnp/c++.capnp";
-$Cxx.namespace("foxglove");
+$Cxx.namespace("foxglove::capnproto");
 
 # A duration of time, composed of seconds and nanoseconds
 struct Duration {

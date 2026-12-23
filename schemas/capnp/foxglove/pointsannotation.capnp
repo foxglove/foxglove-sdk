@@ -3,7 +3,7 @@
 @0xfe9f8119effa9e79;
 
 using Cxx = import "/capnp/c++.capnp";
-$Cxx.namespace("foxglove");
+$Cxx.namespace("foxglove::capnproto");
 
 using Color = import "color.capnp".Color;
 using KeyValuePair = import "keyvaluepair.capnp".KeyValuePair;
@@ -13,19 +13,19 @@ using Timestamp = import "timestamp.capnp".Timestamp;
 # Type of points annotation
 enum PointsAnnotationType {
   # Unknown points annotation type
-  unknown @0;
+  unknown @0 $Cxx.name("PointsAnnotationTypeUnknown");
 
   # Individual points: 0, 1, 2, ...
-  points @1;
+  points @1 $Cxx.name("PointsAnnotationTypePoints");
 
   # Closed polygon: 0-1, 1-2, ..., (n-1)-n, n-0
-  lineLoop @2;
+  lineLoop @2 $Cxx.name("PointsAnnotationTypeLineLoop");
 
   # Connected line segments: 0-1, 1-2, ..., (n-1)-n
-  lineStrip @3;
+  lineStrip @3 $Cxx.name("PointsAnnotationTypeLineStrip");
 
   # Individual line segments: 0-1, 2-3, 4-5, ...
-  lineList @4;
+  lineList @4 $Cxx.name("PointsAnnotationTypeLineList");
 }
 
 # An array of points on a 2D image

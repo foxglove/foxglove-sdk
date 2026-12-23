@@ -3,7 +3,7 @@
 @0xc034920a238e83e0;
 
 using Cxx = import "/capnp/c++.capnp";
-$Cxx.namespace("foxglove");
+$Cxx.namespace("foxglove::capnproto");
 
 using CircleAnnotation = import "circleannotation.capnp".CircleAnnotation;
 using KeyValuePair = import "keyvaluepair.capnp".KeyValuePair;

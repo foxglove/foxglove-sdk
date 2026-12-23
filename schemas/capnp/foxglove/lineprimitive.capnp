@@ -3,7 +3,7 @@
 @0x8f25100a684a51e0;
 
 using Cxx = import "/capnp/c++.capnp";
-$Cxx.namespace("foxglove");
+$Cxx.namespace("foxglove::capnproto");
 
 using Color = import "color.capnp".Color;
 using Point3 = import "point3.capnp".Point3;
@@ -12,13 +12,13 @@ using Pose = import "pose.capnp".Pose;
 # An enumeration indicating how input points should be interpreted to create lines
 enum LineType {
   # Connected line segments: 0-1, 1-2, ..., (n-1)-n
-  lineStrip @0;
+  lineStrip @0 $Cxx.name("LineTypeLineStrip");
 
   # Closed polygon: 0-1, 1-2, ..., (n-1)-n, n-0
-  lineLoop @1;
+  lineLoop @1 $Cxx.name("LineTypeLineLoop");
 
   # Individual line segments: 0-1, 2-3, 4-5, ...
-  lineList @2;
+  lineList @2 $Cxx.name("LineTypeLineList");
 }
 
 # A primitive representing a series of points connected by lines

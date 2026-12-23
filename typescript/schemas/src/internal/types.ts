@@ -6,8 +6,6 @@ export type FoxgloveEnumSchema = {
   description: string;
   parentSchemaName: string;
   protobufEnumName: string;
-  /** Override the enum's generated C++ name for Cap'n Proto. */
-  capnpCppName?: string;
   values: ReadonlyArray<{
     value: number;
     name: string;

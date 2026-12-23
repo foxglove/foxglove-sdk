@@ -3,29 +3,29 @@
 @0xc9f96c6069536772;
 
 using Cxx = import "/capnp/c++.capnp";
-$Cxx.namespace("foxglove");
+$Cxx.namespace("foxglove::capnproto");
 
 using Timestamp = import "timestamp.capnp".Timestamp;
 
 # Log level
-enum LogLevel $Cxx.name("LogMessageLevel") {
+enum LogLevel {
   # Unknown log level
-  unknown @0;
+  unknown @0 $Cxx.name("LogLevelUnknown");
 
   # Debug log level
-  debug @1;
+  debug @1 $Cxx.name("LogLevelDebug");
 
   # Info log level
-  info @2;
+  info @2 $Cxx.name("LogLevelInfo");
 
   # Warning log level
-  warning @3;
+  warning @3 $Cxx.name("LogLevelWarning");
 
   # Error log level
-  error @4;
+  error @4 $Cxx.name("LogLevelError");
 
   # Fatal log level
-  fatal @5;
+  fatal @5 $Cxx.name("LogLevelFatal");
 }
 
 # A log message

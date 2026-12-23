@@ -3,7 +3,7 @@
 @0xe835ced76bc4c34f;
 
 using Cxx = import "/capnp/c++.capnp";
-$Cxx.namespace("foxglove");
+$Cxx.namespace("foxglove::capnproto");
 
 using Color = import "color.capnp".Color;
 using Point3 = import "point3.capnp".Point3;

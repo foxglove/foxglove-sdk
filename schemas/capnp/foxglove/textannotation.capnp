@@ -3,7 +3,7 @@
 @0xe73a8586a16113c7;
 
 using Cxx = import "/capnp/c++.capnp";
-$Cxx.namespace("foxglove");
+$Cxx.namespace("foxglove::capnproto");
 
 using Color = import "color.capnp".Color;
 using KeyValuePair = import "keyvaluepair.capnp".KeyValuePair;

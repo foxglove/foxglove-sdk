@@ -8,7 +8,7 @@ publish = false
 
 [dependencies]
 capnp = "0.28"
-foxglove = { path = "../../../rust/foxglove", default-features = false }
+foxglove = { path = "../../foxglove", default-features = false }
 
 [build-dependencies]
 capnpc = "0.28"

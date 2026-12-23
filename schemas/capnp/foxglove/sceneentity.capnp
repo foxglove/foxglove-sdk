@@ -3,7 +3,7 @@
 @0xde93a094433fdddc;
 
 using Cxx = import "/capnp/c++.capnp";
-$Cxx.namespace("foxglove");
+$Cxx.namespace("foxglove::capnproto");
 
 using ArrowPrimitive = import "arrowprimitive.capnp".ArrowPrimitive;
 using CubePrimitive = import "cubeprimitive.capnp".CubePrimitive;

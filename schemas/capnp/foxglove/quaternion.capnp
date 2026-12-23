@@ -3,7 +3,7 @@
 @0xcbf38fa6725c1765;
 
 using Cxx = import "/capnp/c++.capnp";
-$Cxx.namespace("foxglove");
+$Cxx.namespace("foxglove::capnproto");
 
 # A [quaternion](https://eater.net/quaternions) representing a rotation in 3D space
 struct Quaternion {

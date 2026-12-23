@@ -3,7 +3,7 @@
 @0x878cf13d8adbdcd9;
 
 using Cxx = import "/capnp/c++.capnp";
-$Cxx.namespace("foxglove");
+$Cxx.namespace("foxglove::capnproto");
 
 using Quaternion = import "quaternion.capnp".Quaternion;
 using Vector3 = import "vector3.capnp".Vector3;

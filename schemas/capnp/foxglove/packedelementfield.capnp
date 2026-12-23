@@ -3,39 +3,39 @@
 @0xa33cad4a713811db;
 
 using Cxx = import "/capnp/c++.capnp";
-$Cxx.namespace("foxglove");
+$Cxx.namespace("foxglove::capnproto");
 
 # Numeric type
 enum NumericType {
   # Unknown numeric type
-  unknown @0;
+  unknown @0 $Cxx.name("NumericTypeUnknown");
 
   # Unsigned 8-bit integer
-  uint8 @1;
+  uint8 @1 $Cxx.name("NumericTypeUint8");
 
   # Signed 8-bit integer
-  int8 @2;
+  int8 @2 $Cxx.name("NumericTypeInt8");
 
   # Unsigned 16-bit integer
-  uint16 @3;
+  uint16 @3 $Cxx.name("NumericTypeUint16");
 
   # Signed 16-bit integer
-  int16 @4;
+  int16 @4 $Cxx.name("NumericTypeInt16");
 
   # Unsigned 32-bit integer
-  uint32 @5;
+  uint32 @5 $Cxx.name("NumericTypeUint32");
 
   # Signed 32-bit integer
-  int32 @6;
+  int32 @6 $Cxx.name("NumericTypeInt32");
 
   # 32-bit floating-point number
-  float32 @7;
+  float32 @7 $Cxx.name("NumericTypeFloat32");
 
   # 64-bit floating-point number
-  float64 @8;
+  float64 @8 $Cxx.name("NumericTypeFloat64");
 
   # 16-bit floating-point number (IEEE 754 half precision)
-  float16 @9;
+  float16 @9 $Cxx.name("NumericTypeFloat16");
 }
 
 # A field present within each element in a byte array of packed elements.

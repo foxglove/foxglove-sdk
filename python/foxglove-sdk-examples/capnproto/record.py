@@ -7,7 +7,7 @@ import capnp
 import foxglove
 
 HERE = Path(__file__).resolve().parent
-SCHEMAS = HERE.parents[1] / "schemas" / "capnp"
+SCHEMAS = HERE.parents[2] / "schemas" / "capnp"
 
 
 def load_standard(name):

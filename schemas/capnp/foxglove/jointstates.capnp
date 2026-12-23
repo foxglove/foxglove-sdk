@@ -3,7 +3,7 @@
 @0xb6aa9ec893c042bf;
 
 using Cxx = import "/capnp/c++.capnp";
-$Cxx.namespace("foxglove");
+$Cxx.namespace("foxglove::capnproto");
 
 using JointState = import "jointstate.capnp".JointState;
 using Timestamp = import "timestamp.capnp".Timestamp;

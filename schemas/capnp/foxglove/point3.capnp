@@ -3,7 +3,7 @@
 @0xd06ba7e698fc2233;
 
 using Cxx = import "/capnp/c++.capnp";
-$Cxx.namespace("foxglove");
+$Cxx.namespace("foxglove::capnproto");
 
 # A point representing a position in 3D space
 struct Point3 {
