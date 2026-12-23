@@ -20,6 +20,7 @@ ray = ["foxglove-client>=0.23.0", "ray[data]>=2.49,<3", "pyarrow>=16", "mcap>=1.
 video = ["av>=16,<17", "numpy>=1.23,<3", "mcap>=1.6,<2"]
 
 [dependency-groups]
+capnproto-tests = ["pycapnp==2.3.0", "websockets==16.1.1"]
 dev = [
   "black>=26.3.1,<27",
   "enum-tools[sphinx]>=0.13.0,<0.14; python_full_version >= '3.11.5'",

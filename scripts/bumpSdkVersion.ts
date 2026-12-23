@@ -75,17 +75,14 @@ async function main(
     process.exit(1);
   }
 
-  // run cargo tree --workspace
-  // we don't need the output, only check the exit code
-  console.log("\nValidating Cargo.toml...");
-  const { status, stderr } = spawnSync("cargo", ["tree", "--workspace"], {
-    cwd: workspaceRoot,
-  });
-
-  if (status !== 0) {
-    console.error(stderr.toString());
-    console.error("\n❌ Failed to validate Cargo.toml");
-    process.exit(status);
+  console.log("\nRefreshing Cargo lockfiles...");
+  for (const args of [["--workspace"], ["--manifest-path", "rust/examples/capnproto/Cargo.toml"]]) {
+    const { status, stderr } = spawnSync("cargo", ["tree", ...args], { cwd: workspaceRoot });
+    if (status !== 0) {
+      console.error(stderr.toString());
+      console.error(`\n❌ Failed to refresh Cargo lockfile for cargo tree ${args.join(" ")}`);
+      process.exit(status);
+    }
   }
 
   // update version in Python & C++ SDK docs

@@ -37,7 +37,7 @@ build/capnp-example/capnp_example cpp.mcap telemetry.schema pointcloud.schema
 **Rust** generates bindings with `capnpc` in the example’s build script. The example has its own Cargo workspace and dependencies.
 
 ```sh
-cargo run --manifest-path rust/examples/capnproto/Cargo.toml -- \
+cargo run --locked --manifest-path rust/examples/capnproto/Cargo.toml -- \
   rust.mcap telemetry.schema pointcloud.schema
 ```
 
