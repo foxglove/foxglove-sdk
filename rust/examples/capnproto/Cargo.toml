@@ -1,0 +1,13 @@
+[package]
+name = "foxglove-capnp-example"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+capnp = "0.28"
+foxglove = { path = "../../foxglove", default-features = false }
+
+[build-dependencies]
+capnpc = "0.28"

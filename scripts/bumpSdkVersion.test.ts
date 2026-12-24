@@ -26,7 +26,7 @@ describe("bumpSdkVersion", () => {
     await rm(directory, { recursive: true, force: true });
   });
 
-  // Two `cargo tree` runs can exceed the default test timeout on a cold runner.
+  // The Cargo runs can exceed the default test timeout on a cold runner.
   it("bumps SDK packages and shared dependencies together while preserving the loader version", async () => {
     const files = new Map([
       [
@@ -34,6 +34,7 @@ describe("bumpSdkVersion", () => {
         `[workspace]
 resolver = "2"
 members = ["rust/foxglove", "rust/foxglove_derive", "rust/foxglove_data_loader"]
+exclude = ["rust/examples/capnproto"]
 [workspace.package]
 version = "0.29.2"
 [workspace.dependencies]
@@ -69,9 +70,21 @@ edition = "2021"
 foxglove.workspace = true
 `,
       ],
+      [
+        "rust/examples/capnproto/Cargo.toml",
+        `[package]
+name = "foxglove-capnp-example"
+edition = "2024"
+publish = false
+[workspace]
+[dependencies]
+foxglove = { path = "../../foxglove", default-features = false }
+`,
+      ],
       ["rust/foxglove/src/lib.rs", ""],
       ["rust/foxglove_derive/src/lib.rs", ""],
       ["rust/foxglove_data_loader/src/lib.rs", ""],
+      ["rust/examples/capnproto/src/main.rs", "fn main() {}"],
       ["python/foxglove-sdk/python/docs/version.py", 'SDK_VERSION = "0.29.2"\n'],
       ["cpp/foxglove/docs/version.py", 'SDK_VERSION = "0.29.2"\n'],
       ["cpp/CMakeLists.txt", "project(foxglove-sdk VERSION 0.29.2)\n"],
@@ -96,9 +109,14 @@ foxglove.workspace = true
         "rust/foxglove/Cargo.toml",
         "rust/foxglove_derive/Cargo.toml",
         "rust/foxglove_data_loader/Cargo.toml",
+        "rust/examples/capnproto/Cargo.toml",
       ]) {
         expect(await readFile(path.join(directory, relative), "utf8")).toBe(files.get(relative));
       }
+      const exampleLock = await readManifest(
+        path.join(directory, "rust/examples/capnproto/Cargo.lock"),
+      );
+      expect(exampleLock.package).toEqual(expect.arrayContaining([{ name: "foxglove", version }]));
       for (const relative of [
         "python/foxglove-sdk/python/docs/version.py",
         "cpp/foxglove/docs/version.py",
