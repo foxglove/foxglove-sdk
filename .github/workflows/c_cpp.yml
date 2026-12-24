@@ -60,7 +60,7 @@ jobs:
           cmake --build build/capnp-example --parallel 2
       - name: Compile generated Cap'n Proto and Protobuf headers together
         run: |
-          capnp compile --src-prefix=schemas/capnp/foxglove -oc++:build/capnp-example schemas/capnp/foxglove/log.capnp
+          capnp compile --src-prefix=schemas/capnp/foxglove -oc++:build/capnp-example schemas/capnp/foxglove/Log.capnp
           protoc -I schemas/proto --cpp_out=build/capnp-example schemas/proto/foxglove/*.proto
           c++ -std=c++17 -fsyntax-only -I build/capnp-example cpp/examples/capnproto/test_headers.cpp
       - name: Test with clang tidy

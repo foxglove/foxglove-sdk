@@ -40,9 +40,9 @@ const example: FoxgloveMessageSchema = {
 };
 
 describe("generateCapnp", () => {
-  it("lowercases the full schema name for the filename", () => {
-    expect(capnpFilename("PointCloud")).toBe("pointcloud.capnp");
-    expect(capnpFilename("GeoJSON")).toBe("geojson.capnp");
+  it("preserves the schema name's casing in the filename", () => {
+    expect(capnpFilename("PointCloud")).toBe("PointCloud.capnp");
+    expect(capnpFilename("GeoJSON")).toBe("GeoJSON.capnp");
   });
 
   it("generates a stable file ID, field ordinals, and Cap'n Proto types", () => {

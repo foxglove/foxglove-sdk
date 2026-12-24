@@ -10,10 +10,10 @@ Install the [Cap’n Proto compiler and standard schemas](https://capnproto.org/
 capnp compile --src-prefix=python/foxglove-sdk-examples/capnproto -o- \
   python/foxglove-sdk-examples/capnproto/telemetry.capnp > telemetry.schema
 capnp compile --src-prefix=schemas/capnp -o- \
-  schemas/capnp/foxglove/pointcloud.capnp > pointcloud.schema
+  schemas/capnp/foxglove/PointCloud.capnp > pointcloud.schema
 ```
 
-Set the schema and message encodings to `capnproto`. Pass the compiler’s binary output as the schema data. The schema name must exactly match the root struct’s `displayName` in that output. The commands above produce `telemetry.capnp:Telemetry.Reading` and `foxglove/pointcloud.capnp:PointCloud`. Use the same `--src-prefix` across builds to keep the names stable. To inspect a root name, run `capnp decode /path/to/include/capnp/schema.capnp CodeGeneratorRequest < telemetry.schema` and find the struct in `nodes`. [MCAP registry](https://mcap.dev/spec/registry#capnproto)
+Set the schema and message encodings to `capnproto`. Pass the compiler’s binary output as the schema data. The schema name must exactly match the root struct’s `displayName` in that output. The commands above produce `telemetry.capnp:Telemetry.Reading` and `foxglove/PointCloud.capnp:PointCloud`. Use the same `--src-prefix` across builds to keep the names stable. To inspect a root name, run `capnp decode /path/to/include/capnp/schema.capnp CodeGeneratorRequest < telemetry.schema` and find the struct in `nodes`. [MCAP registry](https://mcap.dev/spec/registry#capnproto)
 
 Serialize each message as one unpacked, stream-framed message. The framing includes the segment table, so the same logging calls also work with multisegment messages. The transport treats payloads as opaque bytes. The caller supplies the compiled schema and selects the correct root and framing.
 
@@ -49,7 +49,7 @@ The sources under [`schemas/capnp/foxglove`](../../../schemas/capnp/foxglove/) a
 
 Field names follow Cap’n Proto casing rules. Optional pointer fields use null for absence. Optional scalar fields use a nullable struct with a `value` field so that an absent value and a present zero remain distinguishable. Generated comments document fixed lengths, which Cap’n Proto `List` does not enforce.
 
-Run `make generate` after changing the shared definitions. Give new fields the next unused `capnpOrdinal` and keep the names, ordinals, types, and defaults of published fields. Each filename is the lowercase form of the standard type name. The file ID is derived from the canonical Foxglove type name, and Cap’n Proto derives struct and enum IDs from the file ID and declaration name. Keep published paths and declaration names stable for MCAP readers.
+Run `make generate` after changing the shared definitions. Give new fields the next unused `capnpOrdinal` and keep the names, ordinals, types, and defaults of published fields. Each standard filename matches its type name. The file ID is derived from the canonical Foxglove type name, and Cap’n Proto derives struct and enum IDs from the file ID and declaration name. Keep published paths and declaration names stable for MCAP readers.
 
 ## Verify a recording
 

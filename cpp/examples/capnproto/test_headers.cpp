@@ -3,8 +3,8 @@
 #include <type_traits>
 
 #define DEBUG 42
-#include "log.capnp.h"
-#include "pointcloud.capnp.h"
+#include "Log.capnp.h"
+#include "PointCloud.capnp.h"
 #undef DEBUG
 
 static_assert(!std::is_same_v<foxglove::PointCloud, foxglove::capnproto::PointCloud>);

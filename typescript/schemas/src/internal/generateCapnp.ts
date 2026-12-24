@@ -39,7 +39,7 @@ function generateEnum(schema: FoxgloveEnumSchema): string {
 }
 
 export function capnpFilename(schemaName: string): string {
-  return `${schemaName.toLowerCase()}.capnp`;
+  return `${schemaName}.capnp`;
 }
 
 export function generateCapnp(schema: FoxgloveMessageSchema, enums: FoxgloveEnumSchema[]): string {

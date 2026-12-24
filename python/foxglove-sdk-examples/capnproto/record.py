@@ -13,7 +13,7 @@ SCHEMAS = HERE.parents[2] / "schemas" / "capnp"
 def load_standard(name):
     # Resolve the standard C++ annotation import using pycapnp's bundled schemas.
     return capnp.load(
-        str(SCHEMAS / "foxglove" / f"{name.lower()}.capnp"),
+        str(SCHEMAS / "foxglove" / f"{name}.capnp"),
         imports=[str(Path(capnp.__file__).resolve().parent.parent)],
     )
 
@@ -67,7 +67,7 @@ def messages(context):
         ),
         (
             make_channel(
-                "/cloud", SCHEMAS, "foxglove/pointcloud.capnp", "PointCloud", context
+                "/cloud", SCHEMAS, "foxglove/PointCloud.capnp", "PointCloud", context
             ),
             cloud.to_bytes(),
         ),

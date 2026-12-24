@@ -10,12 +10,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .src_prefix(standard)
         .file(format!("{custom}/telemetry.capnp"))
         .file(format!("{custom}/sensor.capnp"))
-        .file(format!("{standard}/pointcloud.capnp"))
-        .file(format!("{standard}/packedelementfield.capnp"))
-        .file(format!("{standard}/pose.capnp"))
-        .file(format!("{standard}/quaternion.capnp"))
-        .file(format!("{standard}/timestamp.capnp"))
-        .file(format!("{standard}/vector3.capnp"))
+        .file(format!("{standard}/PointCloud.capnp"))
+        .file(format!("{standard}/PackedElementField.capnp"))
+        .file(format!("{standard}/Pose.capnp"))
+        .file(format!("{standard}/Quaternion.capnp"))
+        .file(format!("{standard}/Timestamp.capnp"))
+        .file(format!("{standard}/Vector3.capnp"))
         .run()?;
     Ok(())
 }

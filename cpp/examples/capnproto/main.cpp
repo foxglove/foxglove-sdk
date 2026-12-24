@@ -12,7 +12,7 @@
 #include <stdexcept>
 #include <string>
 
-#include "pointcloud.capnp.h"
+#include "PointCloud.capnp.h"
 #include "telemetry.capnp.h"
 
 void check(foxglove::FoxgloveError error) {
@@ -82,7 +82,7 @@ int main(int argc, char** argv) {
     fields[1].setType(foxglove::capnproto::NumericType::NUMERIC_TYPE_FLOAT32);
     const std::array<kj::byte, 8> point{0x00, 0x00, 0x80, 0x3f, 0x00, 0x00, 0x00, 0x40};
     cloud.setData(kj::arrayPtr(point.data(), point.size()));
-    logMessage("/cloud", "foxglove/pointcloud.capnp:PointCloud", argv[3], standard);
+    logMessage("/cloud", "foxglove/PointCloud.capnp:PointCloud", argv[3], standard);
 
     check(writer.value().close());
   } catch (const std::exception& error) {

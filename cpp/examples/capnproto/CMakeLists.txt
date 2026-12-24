@@ -14,12 +14,12 @@ set(CAPNPC_SRC_PREFIX "${example}")
 capnp_generate_cpp(custom_sources custom_headers "${example}/telemetry.capnp" "${example}/sensor.capnp")
 set(CAPNPC_SRC_PREFIX "${schemas}")
 capnp_generate_cpp(standard_sources standard_headers
-  "${schemas}/pointcloud.capnp"
-  "${schemas}/packedelementfield.capnp"
-  "${schemas}/pose.capnp"
-  "${schemas}/quaternion.capnp"
-  "${schemas}/timestamp.capnp"
-  "${schemas}/vector3.capnp"
+  "${schemas}/PointCloud.capnp"
+  "${schemas}/PackedElementField.capnp"
+  "${schemas}/Pose.capnp"
+  "${schemas}/Quaternion.capnp"
+  "${schemas}/Timestamp.capnp"
+  "${schemas}/Vector3.capnp"
 )
 
 add_executable(capnp_example main.cpp ${custom_sources} ${standard_sources})

@@ -1,3 +1,8 @@
+#![allow(
+    non_snake_case,
+    reason = "capnpc uses the schema filename for generated module references"
+)]
+
 use std::error::Error;
 use std::fs;
 
@@ -6,12 +11,12 @@ use foxglove::{ChannelBuilder, McapWriter, Schema};
 
 capnp::generated_code!(pub mod telemetry_capnp);
 capnp::generated_code!(pub mod sensor_capnp);
-capnp::generated_code!(pub mod pointcloud_capnp);
-capnp::generated_code!(pub mod packedelementfield_capnp);
-capnp::generated_code!(pub mod pose_capnp);
-capnp::generated_code!(pub mod quaternion_capnp);
-capnp::generated_code!(pub mod timestamp_capnp);
-capnp::generated_code!(pub mod vector3_capnp);
+capnp::generated_code!(pub mod PointCloud_capnp);
+capnp::generated_code!(pub mod PackedElementField_capnp);
+capnp::generated_code!(pub mod Pose_capnp);
+capnp::generated_code!(pub mod Quaternion_capnp);
+capnp::generated_code!(pub mod Timestamp_capnp);
+capnp::generated_code!(pub mod Vector3_capnp);
 
 fn log_message(
     topic: &str,
@@ -51,7 +56,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     )?;
 
     let mut standard = message::Builder::new_default();
-    let mut cloud = standard.init_root::<pointcloud_capnp::point_cloud::Builder>();
+    let mut cloud = standard.init_root::<PointCloud_capnp::point_cloud::Builder>();
     let mut timestamp = cloud.reborrow().init_timestamp();
     timestamp.set_sec(123);
     timestamp.set_nsec(456);
@@ -63,12 +68,12 @@ fn main() -> Result<(), Box<dyn Error>> {
         let mut field = fields.reborrow().get(index as u32);
         field.set_name(name);
         field.set_offset(offset);
-        field.set_type(packedelementfield_capnp::NumericType::Float32);
+        field.set_type(PackedElementField_capnp::NumericType::Float32);
     }
     cloud.set_data(&[0x00, 0x00, 0x80, 0x3f, 0x00, 0x00, 0x00, 0x40]);
     log_message(
         "/cloud",
-        "foxglove/pointcloud.capnp:PointCloud",
+        "foxglove/PointCloud.capnp:PointCloud",
         cloud_schema,
         &standard,
     )?;
