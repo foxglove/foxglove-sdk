@@ -11,11 +11,11 @@ const primitiveTypes: Record<FoxglovePrimitive, string> = {
   bytes: "Data",
 };
 
-function lowerCamelCase(name: string): string {
+function snakeCaseToLowerCamelCase(name: string): string {
   return name.toLowerCase().replace(/_([a-z0-9])/g, (_, letter: string) => letter.toUpperCase());
 }
 
-function comment(text: string, indent = ""): string {
+function formatCapnpComment(text: string, indent = ""): string {
   return text
     .trim()
     .split("\n")
@@ -25,17 +25,17 @@ function comment(text: string, indent = ""): string {
 
 function generateEnum(schema: FoxgloveEnumSchema): string {
   const values = schema.values.map(({ name, value, description }) => {
-    const capnpName = lowerCamelCase(name);
+    const capnpName = snakeCaseToLowerCamelCase(name);
     // The C++ generator uppercases enumerants. Prefix them to avoid macros like DEBUG.
     const cppName = `${schema.name}${capnpName[0]!.toUpperCase()}${capnpName.slice(1)}`;
     return [
-      description && comment(description, "  "),
+      description && formatCapnpComment(description, "  "),
       `  ${capnpName} @${value} $Cxx.name(${JSON.stringify(cppName)});`,
     ]
       .filter(Boolean)
       .join("\n");
   });
-  return `${comment(schema.description)}\nenum ${schema.name} {\n${values.join("\n\n")}\n}`;
+  return `${formatCapnpComment(schema.description)}\nenum ${schema.name} {\n${values.join("\n\n")}\n}`;
 }
 
 export function capnpFilename(schemaName: string): string {
@@ -86,7 +86,7 @@ export function generateCapnp(schema: FoxgloveMessageSchema, enums: FoxgloveEnum
       type !== "Text"
     ) {
       // Scalar slots have no presence bit. A null struct pointer represents absence.
-      const fieldName = lowerCamelCase(field.name);
+      const fieldName = snakeCaseToLowerCamelCase(field.name);
       const wrapper = defaultValue
         ? `Optional${fieldName[0]!.toUpperCase()}${fieldName.slice(1)}`
         : `Optional${type}`;
@@ -96,7 +96,7 @@ export function generateCapnp(schema: FoxgloveMessageSchema, enums: FoxgloveEnum
     }
 
     const length = typeof field.array === "number" ? `\n  # Expected length: ${field.array}.` : "";
-    return `${comment(field.description, "  ")}${length}\n  ${lowerCamelCase(field.name)} @${field.capnpOrdinal} :${type}${defaultValue};`;
+    return `${formatCapnpComment(field.description, "  ")}${length}\n  ${snakeCaseToLowerCamelCase(field.name)} @${field.capnpOrdinal} :${type}${defaultValue};`;
   });
 
   return (
@@ -109,7 +109,7 @@ export function generateCapnp(schema: FoxgloveMessageSchema, enums: FoxgloveEnum
         .map((name) => `using ${name} = import "${capnpFilename(name)}".${name};`)
         .join("\n"),
       ...enums.map(generateEnum),
-      `${comment(schema.description)}\nstruct ${schema.name} {\n${[...wrappers.values(), ...fields].join("\n\n")}\n}`,
+      `${formatCapnpComment(schema.description)}\nstruct ${schema.name} {\n${[...wrappers.values(), ...fields].join("\n\n")}\n}`,
     ]
       .filter(Boolean)
       .join("\n\n") + "\n"
