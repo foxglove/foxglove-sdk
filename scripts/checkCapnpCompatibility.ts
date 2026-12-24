@@ -5,6 +5,7 @@ function git(...args: string[]): string {
   return execFileSync("git", args, { encoding: "utf-8" });
 }
 
+/** Checks that a generated schema preserves all published declarations and imports. */
 export function checkCapnpCompatibility(file: string, previous: string, current: string): void {
   const currentLines = new Set(current.split("\n"));
   for (const line of previous.split("\n")) {

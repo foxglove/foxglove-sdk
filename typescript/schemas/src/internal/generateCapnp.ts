@@ -42,6 +42,7 @@ export function capnpFilename(schemaName: string): string {
   return `${schemaName}.capnp`;
 }
 
+/** Renders a standard message and its enums as one Cap’n Proto schema file. */
 export function generateCapnp(schema: FoxgloveMessageSchema, enums: FoxgloveEnumSchema[]): string {
   // Use the canonical schema name as the ID seed, independent of the output filename.
   const digest = createHash("sha256").update(`foxglove/${schema.name}.capnp`).digest();
