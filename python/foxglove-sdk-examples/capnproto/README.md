@@ -49,7 +49,7 @@ The sources under [`schemas/capnp/foxglove`](../../../schemas/capnp/foxglove/) a
 
 Field names follow Cap’n Proto casing rules. Optional pointer fields use null for absence. Optional scalar fields use a nullable struct with a `value` field so that an absent value and a present zero remain distinguishable. Generated comments document fixed lengths, which Cap’n Proto `List` does not enforce.
 
-Run `make generate` after changing the shared definitions. Give new fields the next unused `capnpOrdinal` and keep the names, ordinals, types, and defaults of published fields. Each standard filename matches its type name. The file ID is derived from the canonical Foxglove type name, and Cap’n Proto derives struct and enum IDs from the file ID and declaration name. Keep published paths and declaration names stable for MCAP readers.
+Run `make generate` after changing the shared definitions. Ordinals start at zero and follow field order, skipping values reserved by `capnpOrdinal` overrides. Append new fields and preserve the names, ordinals, types, and defaults of published fields. Each standard filename matches its type name. The file ID is derived from the canonical Foxglove type name, and Cap’n Proto derives struct and enum IDs from the file ID and declaration name. Keep published paths and declaration names stable for MCAP readers.
 
 ## Verify a recording
 

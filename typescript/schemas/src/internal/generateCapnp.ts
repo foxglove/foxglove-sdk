@@ -49,13 +49,25 @@ export function generateCapnp(schema: FoxgloveMessageSchema, enums: FoxgloveEnum
   const fileId = digest.readBigUInt64BE() | (1n << 63n);
   const imports = new Set<string>();
   const wrappers = new Map<string, string>();
-  const ordinals = new Set<number>();
-
-  const fields = schema.fields.map((field) => {
-    if (field.capnpOrdinal == undefined || ordinals.has(field.capnpOrdinal)) {
-      throw new Error(`${schema.name}.${field.name} needs a unique capnpOrdinal`);
+  const explicitOrdinals = new Set<number>();
+  for (const { capnpOrdinal } of schema.fields) {
+    if (capnpOrdinal != undefined) {
+      if (explicitOrdinals.has(capnpOrdinal)) {
+        throw new Error(`More than one field with capnpOrdinal ${capnpOrdinal}`);
+      }
+      explicitOrdinals.add(capnpOrdinal);
     }
-    ordinals.add(field.capnpOrdinal);
+  }
+
+  let nextOrdinal = 0;
+  const fields = schema.fields.map((field) => {
+    let ordinal = field.capnpOrdinal;
+    if (ordinal == undefined) {
+      while (explicitOrdinals.has(nextOrdinal)) {
+        ++nextOrdinal;
+      }
+      ordinal = nextOrdinal++;
+    }
 
     let type: string;
     switch (field.type.type) {
@@ -97,7 +109,7 @@ export function generateCapnp(schema: FoxgloveMessageSchema, enums: FoxgloveEnum
     }
 
     const length = typeof field.array === "number" ? `\n  # Expected length: ${field.array}.` : "";
-    return `${formatCapnpComment(field.description, "  ")}${length}\n  ${snakeCaseToLowerCamelCase(field.name)} @${field.capnpOrdinal} :${type}${defaultValue};`;
+    return `${formatCapnpComment(field.description, "  ")}${length}\n  ${snakeCaseToLowerCamelCase(field.name)} @${ordinal} :${type}${defaultValue};`;
   });
 
   return (
