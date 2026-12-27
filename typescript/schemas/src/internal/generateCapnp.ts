@@ -90,8 +90,12 @@ export function generateCapnp(schema: FoxgloveMessageSchema, enums: FoxgloveEnum
 
     let defaultValue =
       field.defaultValue == undefined ? "" : ` = ${JSON.stringify(field.defaultValue)}`;
+    let description = field.description;
     if (field.array != undefined) {
       type = `List(${type})`;
+    } else if (field.optional && type === "Float64" && field.defaultValue == undefined) {
+      defaultValue = " = nan";
+      description += " (NaN indicates this value is unset)";
     } else if (
       field.optional &&
       field.type.type !== "nested" &&
@@ -109,7 +113,7 @@ export function generateCapnp(schema: FoxgloveMessageSchema, enums: FoxgloveEnum
     }
 
     const length = typeof field.array === "number" ? `\n  # Expected length: ${field.array}.` : "";
-    return `${formatCapnpComment(field.description, "  ")}${length}\n  ${snakeCaseToLowerCamelCase(field.name)} @${ordinal} :${type}${defaultValue};`;
+    return `${formatCapnpComment(description, "  ")}${length}\n  ${snakeCaseToLowerCamelCase(field.name)} @${ordinal} :${type}${defaultValue};`;
   });
 
   return (

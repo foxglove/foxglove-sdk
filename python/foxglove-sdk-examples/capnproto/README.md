@@ -47,7 +47,7 @@ Use a `McapWriter` (or `open_mcap` in Python) to record. To stream the same chan
 
 The sources under [`schemas/capnp/foxglove`](../../../schemas/capnp/foxglove/) are generated from the same [schema definitions](../../../typescript/schemas/src/internal/schemas.ts) as the other encodings. Use the sources from your SDK revision to compile descriptors and bindings. Standard messages use the same raw-channel API as custom messages. The regular SDK message classes and typed channels keep their existing encodings.
 
-Field names follow Cap’n Proto casing rules. Optional pointer fields use null for absence. Optional scalar fields use a nullable struct with a `value` field so that an absent value and a present zero remain distinguishable. Generated comments document fixed lengths, which Cap’n Proto `List` does not enforce.
+Field names follow Cap’n Proto casing rules. Optional pointer fields use null for absence. Optional floating-point fields without a declared default use `nan` to indicate absence, matching the ROS schemas. Other optional scalars use a nullable struct with a `value` field. Generated comments document fixed lengths, which Cap’n Proto `List` does not enforce.
 
 Run `make generate` after changing the shared definitions. Ordinals start at zero and follow field order, skipping values reserved by `capnpOrdinal` overrides. Append new fields and preserve the names, ordinals, types, and defaults of published fields. Each standard filename matches its type name. The file ID is derived from the canonical Foxglove type name, and Cap’n Proto derives struct and enum IDs from the file ID and declaration name. Keep published paths and declaration names stable for MCAP readers.
 

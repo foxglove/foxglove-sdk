@@ -7,22 +7,18 @@ $Cxx.namespace("foxglove::capnproto");
 
 # The state of a single joint (revolute or prismatic).
 struct JointState {
-  struct OptionalFloat64 {
-    value @0 :Float64;
-  }
-
   # Joint name
   name @0 :Text;
 
-  # Joint position. Radians for revolute joints, meters for prismatic joints.
-  position @1 :OptionalFloat64;
+  # Joint position. Radians for revolute joints, meters for prismatic joints. (NaN indicates this value is unset)
+  position @1 :Float64 = nan;
 
-  # Joint velocity. Rad/s for revolute joints, m/s for prismatic joints.
-  velocity @2 :OptionalFloat64;
+  # Joint velocity. Rad/s for revolute joints, m/s for prismatic joints. (NaN indicates this value is unset)
+  velocity @2 :Float64 = nan;
 
-  # Joint acceleration. Rad/s² for revolute joints, m/s² for prismatic joints.
-  acceleration @3 :OptionalFloat64;
+  # Joint acceleration. Rad/s² for revolute joints, m/s² for prismatic joints. (NaN indicates this value is unset)
+  acceleration @3 :Float64 = nan;
 
-  # Joint effort (force or torque). Nm for revolute joints, N for prismatic joints.
-  effort @4 :OptionalFloat64;
+  # Joint effort (force or torque). Nm for revolute joints, N for prismatic joints. (NaN indicates this value is unset)
+  effort @4 :Float64 = nan;
 }

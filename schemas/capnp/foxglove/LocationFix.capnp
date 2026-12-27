@@ -27,10 +27,6 @@ enum PositionCovarianceType {
 
 # A navigation satellite fix for any Global Navigation Satellite System
 struct LocationFix {
-  struct OptionalFloat64 {
-    value @0 :Float64;
-  }
-
   # Timestamp of the message
   timestamp @0 :Timestamp;
 
@@ -53,8 +49,8 @@ struct LocationFix {
   # If `position_covariance` is available, `position_covariance_type` must be set to indicate the type of covariance.
   positionCovarianceType @6 :PositionCovarianceType;
 
-  # Heading (yaw angle), in radians, measured clockwise from north
-  heading @7 :OptionalFloat64;
+  # Heading (yaw angle), in radians, measured clockwise from north (NaN indicates this value is unset)
+  heading @7 :Float64 = nan;
 
   # Velocity in local East-North-Up (ENU) frame in m/s
   velocity @8 :Vector3;

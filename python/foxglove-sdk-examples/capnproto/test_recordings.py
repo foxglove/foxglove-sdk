@@ -1,5 +1,6 @@
 import base64
 import json
+import math
 import struct
 import subprocess
 from pathlib import Path
@@ -89,15 +90,12 @@ def test_mcap(tmp_path):
     check_recording(path)
 
 
-def test_optional_scalar_distinguishes_absent_from_zero():
+def test_optional_float_defaults_to_nan_and_preserves_zero():
     joint_state = load_standard("JointState").JointState
-    message = joint_state.new_message()
-    message.init("position").value = 0
-    value = decode(
-        SCHEMAS / "foxglove" / "JointState.capnp", "JointState", message.to_bytes()
-    )
-    assert value["position"] == {"value": 0}
-    assert "velocity" not in value
+    message = joint_state.new_message(position=0.0)
+    with joint_state.from_bytes(message.to_bytes()) as value:
+        assert value.position == 0.0
+        assert math.isnan(value.velocity)
 
 
 @pytest.mark.parametrize("version", ["foxglove.sdk.v1", "foxglove.sdk.v1.1"])

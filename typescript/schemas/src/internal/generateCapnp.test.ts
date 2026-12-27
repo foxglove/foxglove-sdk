@@ -33,6 +33,12 @@ const example: FoxgloveMessageSchema = {
       capnpOrdinal: 0,
       array: 3,
     },
+    {
+      name: "optional_flag",
+      type: { type: "primitive", name: "boolean" },
+      description: "An optional boolean",
+      optional: true,
+    },
   ],
 };
 
@@ -62,12 +68,12 @@ describe("generateCapnp", () => {
 
       # Example of Cap'n Proto field types
       struct ExampleMessage {
-        struct OptionalFloat64 {
-          value @0 :Float64;
+        struct OptionalBool {
+          value @0 :Bool;
         }
 
-        # An optional scalar
-        optionalGain @1 :OptionalFloat64;
+        # An optional scalar (NaN indicates this value is unset)
+        optionalGain @1 :Float64 = nan;
 
         # A scalar with a default
         scale @2 :Float64 = 1.5;
@@ -78,6 +84,9 @@ describe("generateCapnp", () => {
         # Three byte vectors
         # Expected length: 3.
         byteVectors @0 :List(Data);
+
+        # An optional boolean
+        optionalFlag @4 :OptionalBool;
       }
       "
     `);
