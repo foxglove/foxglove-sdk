@@ -43,6 +43,10 @@ package = false
 # soupsieve >= 4.0.0 requires Python >= 3.11.5. Docs extras that pull it in
 # (enum-tools[sphinx] -> sphinx-toolbox -> beautifulsoup4) are gated to that floor.
 constraint-dependencies = ["soupsieve>=4.0.0"]
+# docutils >= 0.23.1 (CVE-2026-144963, CVE-2026-144966). Sphinx 8.1 caps docutils below 0.22, and the
+# first Sphinx release that allows 0.23 (9.2) requires Python >= 3.13, but CI type-checks the docs on 3.10.
+# Remove this override when the minimum Python version allows Sphinx >= 9.2.
+override-dependencies = ["docutils>=0.23.1"]
 
 # Resolve torch from the CPU-only index for development and CI. This does not affect
 # the published package metadata.
