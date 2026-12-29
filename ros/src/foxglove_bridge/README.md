@@ -3,7 +3,7 @@
 High performance ROS 2 WebSocket bridge using the Foxglove SDK, written in C++.
 
 > [!NOTE]
-> The version of `foxglove_bridge` in this repo does not support ROS 1. If you are a ROS 1 user, you can find the source code for the legacy version of `foxglove_bridge` in the [ROS 1 foxglove_bridge repo](https://github.com/foxglove/ros-foxglove-bridge).
+> The version of `foxglove_bridge` in this repo does not support ROS 1. If you are a ROS 1 user, use the ROS 1 version of `foxglove_bridge` in the [foxglove-bridge-ros1 repo](https://github.com/foxglove/foxglove-bridge-ros1).
 
 ## Motivation
 
