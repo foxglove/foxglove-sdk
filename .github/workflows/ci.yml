@@ -213,7 +213,7 @@ jobs:
       # Install python dependencies required to prettify generated SDK files
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.10"
+          python-version: "3.11"
 
       - uses: astral-sh/setup-uv@v10.4.0
 

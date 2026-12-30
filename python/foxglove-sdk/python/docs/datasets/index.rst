@@ -83,10 +83,6 @@ every term. Use the same argument with :py:func:`foxglove.datasets.ray.read_data
 Install
 -------
 
-``foxglove.datasets.ray`` requires Python 3.11 or later, and the other modules require Python 3.10
-or later. On Python 3.10, the ``torch`` extra does not install PyArrow, so pass your own
-``object_store_factory`` to read recordings from cloud storage.
-
 Install the extra for each module you use:
 
 .. code-block:: bash

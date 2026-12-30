@@ -12,7 +12,7 @@ See https://sdk-docs.foxglove.dev/python/
 
 ## Requirements
 
-- Python 3.10+
+- Python 3.11+
 
 ## Remote Access
 
