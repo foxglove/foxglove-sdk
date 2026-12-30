@@ -15,8 +15,21 @@ documentation = "https://docs.foxglove.dev/"
 
 [project.optional-dependencies]
 notebook = ["anywidget", "mcap", "traitlets"]
-torch = ["foxglove-client>=0.23.0", "torch>=2.5,<3", "pyarrow>=16", "mcap>=1.6,<2"]
-ray = ["foxglove-client>=0.23.0", "ray[data]>=2.49,<3", "pyarrow>=16", "mcap>=1.6,<2"]
+# pyarrow 26.0.1 is the first release with fixes we need in its bundled libraries, and it requires
+# Python 3.11. On Python 3.10, `torch` installs without pyarrow, so it cannot read cloud storage
+# directly, and `ray` does not install Ray, which itself requires pyarrow.
+torch = [
+  "foxglove-client>=0.23.0",
+  "torch>=2.5,<3",
+  "pyarrow>=26.0.1; python_full_version >= '3.11'",
+  "mcap>=1.6,<2",
+]
+ray = [
+  "foxglove-client>=0.23.0",
+  "ray[data]>=2.49,<3; python_full_version >= '3.11'",
+  "pyarrow>=26.0.1; python_full_version >= '3.11'",
+  "mcap>=1.6,<2",
+]
 video = ["av>=16,<17", "numpy>=1.23,<3", "mcap>=1.6,<2"]
 
 [dependency-groups]
