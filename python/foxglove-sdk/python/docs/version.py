@@ -1,1 +1,1 @@
-SDK_VERSION = "0.34.0"
+SDK_VERSION = "0.35.0"
