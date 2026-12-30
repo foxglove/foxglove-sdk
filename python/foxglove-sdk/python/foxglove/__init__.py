@@ -403,33 +403,14 @@ def set_log_level(level: int | str = "INFO") -> None:
     """
 
     if isinstance(level, str):
-        level_map = (
-            logging.getLevelNamesMapping()
-            if hasattr(logging, "getLevelNamesMapping")
-            else _level_names()
-        )
         try:
-            level = level_map[level]
+            level = logging.getLevelNamesMapping()[level]
         except KeyError:
             raise ValueError(f"Unknown log level: {level}")
     else:
         level = max(0, min(2**32 - 1, level))
 
     _foxglove.enable_logging(level)
-
-
-def _level_names() -> dict[str, int]:
-    # Fallback for Python <3.11; no support for custom levels
-    return {
-        "CRITICAL": logging.CRITICAL,
-        "FATAL": logging.FATAL,
-        "ERROR": logging.ERROR,
-        "WARN": logging.WARNING,
-        "WARNING": logging.WARNING,
-        "INFO": logging.INFO,
-        "DEBUG": logging.DEBUG,
-        "NOTSET": logging.NOTSET,
-    }
 
 
 def init_notebook_buffer(context: Context | None = None) -> NotebookBuffer:
