@@ -45,6 +45,10 @@ jobs:
 
       - name: Install common dependencies
         uses: ./.github/actions/common-deps
+        with:
+          # The torch and ray extras install pyarrow and Ray only on 3.11 or later. The wheel jobs
+          # below test the SDK itself on 3.10.
+          python-version: "3.11"
 
       - uses: ./.github/actions/setup-clang
 
