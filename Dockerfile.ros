@@ -25,8 +25,25 @@ RUN if [ "$USE_ROS_TESTING" = "true" ]; then \
 # That ensures that we have the latest versions of the
 # ROS packages in the underlay and for what is installed
 # by rosdep.
-RUN apt-get update && apt-get -y dist-upgrade && \
-    apt-get install -y python3-bloom fakeroot dpkg-dev debhelper
+#
+# Work around the Rolling geometry2 0.48.0 package split: tf2-kdl-py takes
+# ownership of files from tf2-kdl without declaring Replaces. Unpack the new
+# C++ package first so dpkg releases its old Python files. Remove this once
+# the Rolling base image includes the split packages.
+RUN apt-get update && \
+    if [ "$ROS_DISTRO" = "rolling" ] && \
+       installed="$(dpkg-query -W -f='${Version}' ros-rolling-tf2-kdl 2>/dev/null)" && \
+       dpkg --compare-versions "$installed" lt 0.48.0 && \
+       candidate="$(LC_ALL=C apt-cache policy ros-rolling-tf2-kdl | awk '/Candidate:/ {print $2}')" && \
+       [ -n "$candidate" ] && [ "$candidate" != "(none)" ] && \
+       dpkg --compare-versions "$candidate" ge 0.48.0; then \
+      (tmpdir="$(mktemp -d)" && chown _apt "$tmpdir" && cd "$tmpdir" && \
+       apt-get download "ros-rolling-tf2-kdl=$candidate" && \
+       dpkg --unpack ./ros-rolling-tf2-kdl_*.deb && rm -rf "$tmpdir") && \
+      apt-get -y --no-remove --fix-broken install; \
+    fi && \
+    apt-get -y dist-upgrade && \
+    apt-get install -y python3-bloom fakeroot dpkg-dev debhelper && apt-get check
 
 # Authenticate to GitHub using $GITHUB_TOKEN from the env. Used
 # by ros/release-to-ros.bash.
