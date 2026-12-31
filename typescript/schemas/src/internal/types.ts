@@ -29,6 +29,8 @@ export type FoxgloveMessageField = {
   description: string;
   protobufFieldNumber?: number;
   flatbuffersFieldNumber?: number;
+  /** Overrides the zero-based Cap’n Proto ordinal assigned in field order. */
+  capnpOrdinal?: number;
   defaultValue?: string | number | boolean;
   /** Required by default. Set to true for optional fields. IDLs without optional (e.g. ROS 1) always require a value. */
   optional?: true;

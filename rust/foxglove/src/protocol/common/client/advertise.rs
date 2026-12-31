@@ -151,8 +151,12 @@ impl<'a> ChannelBuilder<'a> {
             Some(schema) => Ok(Channel {
                 id: self.id,
                 topic: self.topic,
+                schema: Some(schema::encode_channel_schema_data(
+                    &self.encoding,
+                    &schema.encoding,
+                    schema.data,
+                )?),
                 encoding: self.encoding,
-                schema: Some(schema::encode_schema_data(&schema.encoding, schema.data)?),
                 schema_name: schema.name,
                 schema_encoding: Some(schema.encoding),
             }),

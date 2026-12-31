@@ -167,8 +167,12 @@ impl<'a> ChannelBuilder<'a> {
             Some(schema) => Ok(Channel {
                 id: self.id,
                 topic: self.topic,
+                schema: schema::encode_channel_schema_data(
+                    &self.encoding,
+                    &schema.encoding,
+                    schema.data,
+                )?,
                 encoding: self.encoding,
-                schema: schema::encode_schema_data(&schema.encoding, schema.data)?,
                 schema_name: schema.name,
                 schema_encoding: Some(schema.encoding),
                 metadata: self.metadata,
@@ -204,6 +208,12 @@ fn maybe_advertise_channel(channel: &Arc<RawChannel>) -> Option<Channel<'_>> {
         .as_ref()
         .try_into()
         .inspect_err(|err| match err {
+            schema::EncodeError::MissingSchema if channel.message_encoding() == "capnproto" => {
+                tracing::error!(
+                    "Ignoring advertise channel for {} because Cap'n Proto messages require a Cap'n Proto schema",
+                    channel.topic()
+                );
+            }
             schema::EncodeError::MissingSchema => {
                 tracing::error!(
                     "Ignoring advertise channel for {} because a schema is required",
@@ -268,5 +278,36 @@ mod tests {
         let buf = orig.to_string();
         let parsed: Advertise = serde_json::from_str(&buf).unwrap();
         assert_eq!(parsed, orig);
+    }
+
+    #[test]
+    fn test_capnp_schema_is_advertised_as_base64() {
+        let bytes = [0xde, 0xad, 0xbe, 0xef];
+        let channel = Channel::builder(1, "/reading", "capnproto")
+            .with_schema(Schema::new("reading.capnp:Reading", "capnproto", &bytes))
+            .build()
+            .unwrap();
+
+        assert_eq!(channel.encoding, "capnproto");
+        assert_eq!(channel.schema_name, "reading.capnp:Reading");
+        assert_eq!(channel.schema_encoding.as_deref(), Some("capnproto"));
+        assert_eq!(channel.schema, "3q2+7w==");
+        assert_eq!(channel.decode_schema().unwrap(), bytes);
+    }
+
+    #[test]
+    fn test_capnp_channel_requires_capnp_schema() {
+        let channel = || Channel::builder(1, "/reading", "capnproto");
+
+        assert!(matches!(
+            channel().build(),
+            Err(schema::EncodeError::MissingSchema)
+        ));
+        assert!(matches!(
+            channel()
+                .with_schema(Schema::new("reading", "jsonschema", b"{}"))
+                .build(),
+            Err(schema::EncodeError::MissingSchema)
+        ));
     }
 }
