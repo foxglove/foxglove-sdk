@@ -2,7 +2,7 @@
 name = "foxglove-sdk"
 description = "Foxglove Python SDK"
 authors = [{ name = "Foxglove", email = "support@foxglove.dev" }]
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 readme = "README.md"
 license = "MIT"
 classifiers = ["Programming Language :: Python :: 3", "Programming Language :: Rust"]
@@ -15,19 +15,17 @@ documentation = "https://docs.foxglove.dev/"
 
 [project.optional-dependencies]
 notebook = ["anywidget", "mcap", "traitlets"]
-# pyarrow 26.0.1 is the first release with fixes we need in its bundled libraries, and it requires
-# Python 3.11. On Python 3.10, `torch` installs without pyarrow, so it cannot read cloud storage
-# directly, and `ray` does not install Ray, which itself requires pyarrow.
+# pyarrow 26.0.1 is the first release with fixes we need in its bundled libraries.
 torch = [
   "foxglove-client>=0.23.0",
   "torch>=2.5,<3",
-  "pyarrow>=26.0.1; python_full_version >= '3.11'",
+  "pyarrow>=26.0.1",
   "mcap>=1.6,<2",
 ]
 ray = [
   "foxglove-client>=0.23.0",
-  "ray[data]>=2.49,<3; python_full_version >= '3.11'",
-  "pyarrow>=26.0.1; python_full_version >= '3.11'",
+  "ray[data]>=2.49,<3",
+  "pyarrow>=26.0.1",
   "mcap>=1.6,<2",
 ]
 video = ["av>=16,<17", "numpy>=1.23,<3", "mcap>=1.6,<2"]
@@ -87,7 +85,7 @@ include = [
 jupyterlab = "^4.4.7"
 
 [tool.mypy]
-python_version = "3.10"
+python_version = "3.11"
 warn_return_any = true
 warn_unused_configs = true
 disallow_untyped_defs = true

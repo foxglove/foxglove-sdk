@@ -32,7 +32,7 @@ jobs:
 
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.10"
+          python-version: "3.11"
 
       - uses: astral-sh/setup-uv@v10.4.2
       - run: make -f Container.mk lint-python
@@ -45,10 +45,6 @@ jobs:
 
       - name: Install common dependencies
         uses: ./.github/actions/common-deps
-        with:
-          # The torch and ray extras install pyarrow and Ray only on 3.11 or later. The wheel jobs
-          # below test the SDK itself on 3.10.
-          python-version: "3.11"
 
       - uses: ./.github/actions/setup-clang
 
@@ -75,7 +71,7 @@ jobs:
 
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.10"
+          python-version: "3.11"
 
       - uses: arduino/setup-protoc@v3
         with:
@@ -174,7 +170,7 @@ jobs:
     steps:
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.10"
+          python-version: "3.11"
       - name: Download sdist
         uses: actions/download-artifact@v8
         with:
@@ -185,7 +181,7 @@ jobs:
         uses: PyO3/maturin-action@v1
         with:
           target: ${{ matrix.platform.target }}
-          args: --release --out dist -i python3.10 ${{ matrix.platform.extra-args }}
+          args: --release --out dist -i python3.11 ${{ matrix.platform.extra-args }}
           sccache: "false"
           manylinux: ${{ matrix.platform.manylinux }}
           before-script-linux: ${{ matrix.platform.before-script }}
@@ -234,7 +230,7 @@ jobs:
     steps:
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.10"
+          python-version: "3.11"
       - name: Download sdist
         uses: actions/download-artifact@v8
         with:
@@ -245,7 +241,7 @@ jobs:
         uses: PyO3/maturin-action@v1
         with:
           target: ${{ matrix.platform.target }}
-          args: --release --out dist -i python3.10
+          args: --release --out dist -i python3.11
           sccache: "false"
           manylinux: musllinux_1_2
           docker-options: "--env MATURIN_NO_MISSING_BUILD_BACKEND_WARNING=1"
@@ -262,9 +258,9 @@ jobs:
           docker run --rm \
             -v "$PWD:/io" -w /io \
             -e FOXGLOVE_TEST_REQUIRE_REMOTE_ACCESS \
-            python:3.10-alpine sh -euxc '
+            python:3.11-alpine sh -euxc '
               # gcc + musl-dev are needed to build the lz4 sdist; lz4 (a
-              # transitive mcap dep) ships no cp310 musllinux wheel.
+              # transitive mcap dep) ships no musllinux wheel.
               apk add --no-cache gcc musl-dev
               pip install dist/*.whl
               pip install pytest mcap
@@ -291,14 +287,14 @@ jobs:
       - uses: actions/setup-python@v7
         if: ${{ matrix.platform.target == 'x86_64' }}
         with:
-          python-version: "3.10"
+          python-version: "3.11"
 
       # The windows-latest image doesn't have 32-bit pythons.
       - uses: actions/setup-python@v7
         if: ${{ matrix.platform.target == 'x86' }}
         with:
           architecture: x86
-          python-version: "3.10"
+          python-version: "3.11"
 
       - name: Install NASM
         if: ${{ matrix.platform.target == 'x86_64' }}
@@ -315,7 +311,7 @@ jobs:
         uses: PyO3/maturin-action@v1
         with:
           target: ${{ matrix.platform.target }}
-          args: --release --out dist -i python3.10 ${{ matrix.platform.extra-args }}
+          args: --release --out dist -i python3.11 ${{ matrix.platform.extra-args }}
           sccache: "false"
           docker-options: "--env MATURIN_NO_MISSING_BUILD_BACKEND_WARNING=1"
         env:
@@ -357,7 +353,7 @@ jobs:
     steps:
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.10"
+          python-version: "3.11"
       - name: Download sdist
         uses: actions/download-artifact@v8
         with:
@@ -368,7 +364,7 @@ jobs:
         uses: PyO3/maturin-action@v1
         with:
           target: ${{ matrix.platform.target }}
-          args: --release --out dist -i python3.10 ${{ matrix.platform.extra-args }}
+          args: --release --out dist -i python3.11 ${{ matrix.platform.extra-args }}
           sccache: "false"
           docker-options: "--env MATURIN_NO_MISSING_BUILD_BACKEND_WARNING=1"
       - name: Upload wheels
@@ -524,7 +520,7 @@ jobs:
       - uses: actions-rust-lang/setup-rust-toolchain@v1
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.10"
+          python-version: "3.11"
       - uses: astral-sh/setup-uv@v10.4.2
       - run: corepack enable
       - uses: actions/setup-node@v7

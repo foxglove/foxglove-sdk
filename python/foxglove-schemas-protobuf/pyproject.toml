@@ -9,7 +9,7 @@ classifiers = [
   "License :: OSI Approved :: MIT License",
   "Programming Language :: Python :: 3",
 ]
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 # This floor must match the protoc version CI pins (the arduino/setup-protoc `version` in
 # .github/workflows/ci.yml and python.yml). The generated code is not committed: it is built at
 # publish time, and protoc emits a runtime assertion for its own version, so a wheel built with

@@ -3,7 +3,7 @@ name = "ws-playback-control-mcap"
 version = "0.0.0"
 description = "Example of streaming an MCAP file with playback control over a WebSocket connection"
 authors = [{ name = "Foxglove", email = "support@foxglove.dev" }]
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 readme = "README.md"
 
 dependencies = [

@@ -2,7 +2,7 @@
 name = "oak-camera-streaming"
 version = "0.1.0"
 description = "Stream Luxonis OAK raw video, depth, and IMU to Foxglove"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
     "foxglove-sdk>=0.26.0",
     "depthai>=3.0.0",
