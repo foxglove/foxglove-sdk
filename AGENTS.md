@@ -105,9 +105,10 @@ The core SDK is written in Rust, with bindings for Python and C/C++, plus TypeSc
 
 ### Schema Generation
 
-- Schema definitions are the source of truth in `scripts/generate.ts`
+- The shared schema definitions are in `typescript/schemas/src/internal/schemas.ts`
 - After modifying schemas, run `make generate` to regenerate all language-specific outputs
 - Generated files are committed to the repository for ease of access
+- When adding or changing a schema generator, compare its output with the source definitions using descriptors or an AST from the format's native compiler or parser. Check names, types, defaults, and which declarations carry each doc comment where applicable. For affected schemas with a published wire format, check compatibility against their published versions.
 
 ### Utility Scripts
 
@@ -120,6 +121,7 @@ The core SDK is written in Rust, with bindings for Python and C/C++, plus TypeSc
 - Avoid deleting or changing existing test cases unless it is related to the task at hand
 - Follow existing patterns in the file (mocking approach, test structure, assertion style) unless explicitly asked to change
 - Only include tests that meaningfully exercise production code — avoid tautological or trivial tests
+- For new or changed runnable examples, follow the documented setup, build, and run steps from a clean environment and verify the expected result. For standalone examples, use the documented SDK distribution and dependency sources, including distro packages where specified. Exercise relevant supported toolchains, such as GCC and Clang for Linux C++.
 
 ### Code Comments
 
@@ -161,3 +163,4 @@ The core SDK is written in Rust, with bindings for Python and C/C++, plus TypeSc
 - Write tests for new features and bug fixes
 - Run the checks, formatting, and lints for the relevant language(s) specified in this file.
   - **Before pushing**, run applicable tests and auto-fixes on changed files
+- For public-facing changes, check that the PR description, changelog, and relevant user docs agree with the implemented behavior. Describe user-visible behavior changes, including what users observe when input is rejected. For features that depend on a downstream app, client, or release, verify and state where the feature is available.
