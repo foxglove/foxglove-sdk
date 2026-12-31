@@ -108,7 +108,7 @@ The core SDK is written in Rust, with bindings for Python and C/C++, plus TypeSc
 - The shared schema definitions are in `typescript/schemas/src/internal/schemas.ts`
 - After modifying schemas, run `make generate` to regenerate all language-specific outputs
 - Generated files are committed to the repository for ease of access
-- Validate generated schemas using the format’s native compiler or parser, and compare the resulting schema semantics against the source definitions. Check names, types, defaults, and which declarations carry each doc comment where applicable. For affected schemas with a published wire format, check compatibility against their published versions.
+- When adding or changing a schema generator, validate generated schemas using the format’s native compiler or parser, and compare the resulting schema semantics against the source definitions. Check names, types, defaults, and which declarations carry each doc comment where applicable. For affected schemas with a published wire format, check compatibility against their published versions.
 
 ### Utility Scripts
 
