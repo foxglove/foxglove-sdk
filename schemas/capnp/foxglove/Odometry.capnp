@@ -10,34 +10,35 @@ using Pose = import "Pose.capnp".Pose;
 using Timestamp = import "Timestamp.capnp".Timestamp;
 using Vector3 = import "Vector3.capnp".Vector3;
 
-# An estimate of position, orientation, and velocity for an object or reference frame in 3D space
 struct Odometry {
-  # Timestamp of the message
+  # An estimate of position, orientation, and velocity for an object or reference frame in 3D space
+
   timestamp @0 :Timestamp;
+  # Timestamp of the message
 
-  # Reference coordinate frame (e.g. `map` or `odom`)
   frameId @1 :Text;
+  # Reference coordinate frame (e.g. `map` or `odom`)
 
-  # Coordinate frame of the body whose motion is being estimated (e.g. `base_link`)
   bodyFrameId @2 :Text;
+  # Coordinate frame of the body whose motion is being estimated (e.g. `base_link`)
 
-  # Position and orientation of body_frame_id in frame_id
   pose @3 :Pose;
+  # Position and orientation of body_frame_id in frame_id
 
-  # Linear velocity in m/s in body_frame_id
   linearVelocity @4 :Vector3;
+  # Linear velocity in m/s in body_frame_id
 
-  # Angular velocity in rad/s in body_frame_id
   angularVelocity @5 :Vector3;
+  # Angular velocity in rad/s in body_frame_id
 
+  poseCovariance @6 :List(Float64);
   # Row-major 6x6 covariance matrix (x, y, z, rotation about x, rotation about y, rotation about z). Set to zero if unknown.
   # Expected length: 36.
-  poseCovariance @6 :List(Float64);
 
+  velocityCovariance @7 :List(Float64);
   # Row-major 6x6 covariance matrix (vx, vy, vz, angular rate about x, angular rate about y, angular rate about z). Set to zero if unknown.
   # Expected length: 36.
-  velocityCovariance @7 :List(Float64);
 
-  # Additional user-provided metadata associated with the odometry message. Keys must be unique.
   metadata @8 :List(KeyValuePair);
+  # Additional user-provided metadata associated with the odometry message. Keys must be unique.
 }

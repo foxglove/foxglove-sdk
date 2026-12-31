@@ -8,14 +8,15 @@ $Cxx.namespace("foxglove::capnproto");
 using Pose = import "Pose.capnp".Pose;
 using Timestamp = import "Timestamp.capnp".Timestamp;
 
-# A timestamped pose for an object or reference frame in 3D space
 struct PoseInFrame {
-  # Timestamp of pose
+  # A timestamped pose for an object or reference frame in 3D space
+
   timestamp @0 :Timestamp;
+  # Timestamp of pose
 
-  # Frame of reference for pose position and orientation
   frameId @1 :Text;
+  # Frame of reference for pose position and orientation
 
-  # Pose in 3D space
   pose @2 :Pose;
+  # Pose in 3D space
 }

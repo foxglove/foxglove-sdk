@@ -7,44 +7,46 @@ $Cxx.namespace("foxglove::capnproto");
 
 using Timestamp = import "Timestamp.capnp".Timestamp;
 
-# Log level
 enum LogLevel {
-  # Unknown log level
+  # Log level
+
   unknown @0 $Cxx.name("LogLevelUnknown");
+  # Unknown log level
 
-  # Debug log level
   debug @1 $Cxx.name("LogLevelDebug");
+  # Debug log level
 
-  # Info log level
   info @2 $Cxx.name("LogLevelInfo");
+  # Info log level
 
-  # Warning log level
   warning @3 $Cxx.name("LogLevelWarning");
+  # Warning log level
 
-  # Error log level
   error @4 $Cxx.name("LogLevelError");
+  # Error log level
 
-  # Fatal log level
   fatal @5 $Cxx.name("LogLevelFatal");
+  # Fatal log level
 }
 
-# A log message
 struct Log {
-  # Timestamp of log message
+  # A log message
+
   timestamp @0 :Timestamp;
+  # Timestamp of log message
 
-  # Log level
   level @1 :LogLevel;
+  # Log level
 
-  # Log message
   message @2 :Text;
+  # Log message
 
-  # Process or node name
   name @3 :Text;
+  # Process or node name
 
-  # Filename
   file @4 :Text;
+  # Filename
 
-  # Line number in the file
   line @5 :UInt32;
+  # Line number in the file
 }

@@ -9,14 +9,15 @@ using Color = import "Color.capnp".Color;
 using Pose = import "Pose.capnp".Pose;
 using Vector3 = import "Vector3.capnp".Vector3;
 
-# A primitive representing a cube or rectangular prism
 struct CubePrimitive {
-  # Position of the center of the cube and orientation of the cube
+  # A primitive representing a cube or rectangular prism
+
   pose @0 :Pose;
+  # Position of the center of the cube and orientation of the cube
 
-  # Size of the cube along each axis
   size @1 :Vector3;
+  # Size of the cube along each axis
 
-  # Color of the cube
   color @2 :Color;
+  # Color of the cube
 }

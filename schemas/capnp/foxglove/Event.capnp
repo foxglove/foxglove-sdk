@@ -8,14 +8,15 @@ $Cxx.namespace("foxglove::capnproto");
 using KeyValuePair = import "KeyValuePair.capnp".KeyValuePair;
 using Timestamp = import "Timestamp.capnp".Timestamp;
 
-# A discrete event that occurred over a time range
 struct Event {
-  # Event start time (inclusive)
+  # A discrete event that occurred over a time range
+
   startTime @0 :Timestamp;
+  # Event start time (inclusive)
 
-  # Event end time (inclusive)
   endTime @1 :Timestamp;
+  # Event end time (inclusive)
 
-  # Additional key-value metadata. Keys must be unique.
   metadata @2 :List(KeyValuePair);
+  # Additional key-value metadata. Keys must be unique.
 }

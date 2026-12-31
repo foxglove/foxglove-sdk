@@ -7,19 +7,20 @@ $Cxx.namespace("foxglove::capnproto");
 
 using Timestamp = import "Timestamp.capnp".Timestamp;
 
-# A compressed image
 struct CompressedImage {
-  # Timestamp of image
+  # A compressed image
+
   timestamp @0 :Timestamp;
+  # Timestamp of image
 
-  # Frame of reference for the image. The origin of the frame is the optical center of the camera. +x points to the right in the image, +y points down, and +z points into the plane of the image.
   frameId @1 :Text;
+  # Frame of reference for the image. The origin of the frame is the optical center of the camera. +x points to the right in the image, +y points down, and +z points into the plane of the image.
 
-  # Compressed image data
   data @2 :Data;
+  # Compressed image data
 
+  format @3 :Text;
   # Image format
   #
   # Supported values: `jpeg`, `png`, `webp`, `avif`
-  format @3 :Text;
 }

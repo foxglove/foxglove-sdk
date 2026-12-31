@@ -5,20 +5,21 @@
 using Cxx = import "/capnp/c++.capnp";
 $Cxx.namespace("foxglove::capnproto");
 
-# The state of a single joint (revolute or prismatic).
 struct JointState {
-  # Joint name
+  # The state of a single joint (revolute or prismatic).
+
   name @0 :Text;
+  # Joint name
 
-  # Joint position. Radians for revolute joints, meters for prismatic joints. (NaN indicates this value is unset)
   position @1 :Float64 = nan;
+  # Joint position. Radians for revolute joints, meters for prismatic joints. (NaN indicates this value is unset)
 
-  # Joint velocity. Rad/s for revolute joints, m/s for prismatic joints. (NaN indicates this value is unset)
   velocity @2 :Float64 = nan;
+  # Joint velocity. Rad/s for revolute joints, m/s for prismatic joints. (NaN indicates this value is unset)
 
-  # Joint acceleration. Rad/s² for revolute joints, m/s² for prismatic joints. (NaN indicates this value is unset)
   acceleration @3 :Float64 = nan;
+  # Joint acceleration. Rad/s² for revolute joints, m/s² for prismatic joints. (NaN indicates this value is unset)
 
-  # Joint effort (force or torque). Nm for revolute joints, N for prismatic joints. (NaN indicates this value is unset)
   effort @4 :Float64 = nan;
+  # Joint effort (force or torque). Nm for revolute joints, N for prismatic joints. (NaN indicates this value is unset)
 }

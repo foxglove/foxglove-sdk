@@ -8,23 +8,24 @@ $Cxx.namespace("foxglove::capnproto");
 using Color = import "Color.capnp".Color;
 using Pose = import "Pose.capnp".Pose;
 
-# A primitive representing a text label
 struct TextPrimitive {
-  # Position of the center of the text box and orientation of the text. Identity orientation means the text is oriented in the xy-plane and flows from -x to +x.
+  # A primitive representing a text label
+
   pose @0 :Pose;
+  # Position of the center of the text box and orientation of the text. Identity orientation means the text is oriented in the xy-plane and flows from -x to +x.
 
-  # Whether the text should respect `pose.orientation` (false) or always face the camera (true)
   billboard @1 :Bool;
+  # Whether the text should respect `pose.orientation` (false) or always face the camera (true)
 
-  # Font size (height of one line of text)
   fontSize @2 :Float64;
+  # Font size (height of one line of text)
 
-  # Indicates whether `font_size` is a fixed size in screen pixels (true), or specified in world coordinates and scales with distance from the camera (false)
   scaleInvariant @3 :Bool;
+  # Indicates whether `font_size` is a fixed size in screen pixels (true), or specified in world coordinates and scales with distance from the camera (false)
 
-  # Color of the text
   color @4 :Color;
+  # Color of the text
 
-  # Text
   text @5 :Text;
+  # Text
 }

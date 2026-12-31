@@ -5,11 +5,12 @@
 using Cxx = import "/capnp/c++.capnp";
 $Cxx.namespace("foxglove::capnproto");
 
-# A key with its associated value
 struct KeyValuePair {
-  # Key
-  key @0 :Text;
+  # A key with its associated value
 
-  # Value
+  key @0 :Text;
+  # Key
+
   value @1 :Text;
+  # Value
 }

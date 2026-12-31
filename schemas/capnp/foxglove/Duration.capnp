@@ -5,11 +5,12 @@
 using Cxx = import "/capnp/c++.capnp";
 $Cxx.namespace("foxglove::capnproto");
 
-# A duration of time, composed of seconds and nanoseconds
 struct Duration {
-  # The number of seconds in the duration
-  sec @0 :Int32;
+  # A duration of time, composed of seconds and nanoseconds
 
-  # The number of nanoseconds in the positive direction
+  sec @0 :Int32;
+  # The number of seconds in the duration
+
   nsec @1 :UInt32;
+  # The number of nanoseconds in the positive direction
 }

@@ -5,47 +5,49 @@
 using Cxx = import "/capnp/c++.capnp";
 $Cxx.namespace("foxglove::capnproto");
 
-# Numeric type
 enum NumericType {
-  # Unknown numeric type
+  # Numeric type
+
   unknown @0 $Cxx.name("NumericTypeUnknown");
+  # Unknown numeric type
 
-  # Unsigned 8-bit integer
   uint8 @1 $Cxx.name("NumericTypeUint8");
+  # Unsigned 8-bit integer
 
-  # Signed 8-bit integer
   int8 @2 $Cxx.name("NumericTypeInt8");
+  # Signed 8-bit integer
 
-  # Unsigned 16-bit integer
   uint16 @3 $Cxx.name("NumericTypeUint16");
+  # Unsigned 16-bit integer
 
-  # Signed 16-bit integer
   int16 @4 $Cxx.name("NumericTypeInt16");
+  # Signed 16-bit integer
 
-  # Unsigned 32-bit integer
   uint32 @5 $Cxx.name("NumericTypeUint32");
+  # Unsigned 32-bit integer
 
-  # Signed 32-bit integer
   int32 @6 $Cxx.name("NumericTypeInt32");
+  # Signed 32-bit integer
 
-  # 32-bit floating-point number
   float32 @7 $Cxx.name("NumericTypeFloat32");
+  # 32-bit floating-point number
 
-  # 64-bit floating-point number
   float64 @8 $Cxx.name("NumericTypeFloat64");
+  # 64-bit floating-point number
 
-  # 16-bit floating-point number (IEEE 754 half precision)
   float16 @9 $Cxx.name("NumericTypeFloat16");
+  # 16-bit floating-point number (IEEE 754 half precision)
 }
 
-# A field present within each element in a byte array of packed elements.
 struct PackedElementField {
-  # Name of the field
+  # A field present within each element in a byte array of packed elements.
+
   name @0 :Text;
+  # Name of the field
 
-  # Byte offset from start of data buffer
   offset @1 :UInt32;
+  # Byte offset from start of data buffer
 
-  # Type of data in the field. Integers are stored using little-endian byte order.
   type @2 :NumericType;
+  # Type of data in the field. Integers are stored using little-endian byte order.
 }

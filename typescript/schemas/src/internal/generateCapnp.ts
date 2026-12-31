@@ -29,13 +29,13 @@ function generateEnum(schema: FoxgloveEnumSchema): string {
     // The C++ generator uppercases enumerants. Prefix them to avoid macros like DEBUG.
     const cppName = `${schema.name}${capnpName[0]!.toUpperCase()}${capnpName.slice(1)}`;
     return [
-      description && formatCapnpComment(description, "  "),
       `  ${capnpName} @${value} $Cxx.name(${JSON.stringify(cppName)});`,
+      description && formatCapnpComment(description, "  "),
     ]
       .filter(Boolean)
       .join("\n");
   });
-  return `${formatCapnpComment(schema.description)}\nenum ${schema.name} {\n${values.join("\n\n")}\n}`;
+  return `enum ${schema.name} {\n${formatCapnpComment(schema.description, "  ")}\n\n${values.join("\n\n")}\n}`;
 }
 
 export function capnpFilename(schemaName: string): string {
@@ -113,7 +113,7 @@ export function generateCapnp(schema: FoxgloveMessageSchema, enums: FoxgloveEnum
     }
 
     const length = typeof field.array === "number" ? `\n  # Expected length: ${field.array}.` : "";
-    return `${formatCapnpComment(description, "  ")}${length}\n  ${snakeCaseToLowerCamelCase(field.name)} @${ordinal} :${type}${defaultValue};`;
+    return `  ${snakeCaseToLowerCamelCase(field.name)} @${ordinal} :${type}${defaultValue};\n${formatCapnpComment(description, "  ")}${length}`;
   });
 
   return (
@@ -126,7 +126,7 @@ export function generateCapnp(schema: FoxgloveMessageSchema, enums: FoxgloveEnum
         .map((name) => `using ${name} = import "${capnpFilename(name)}".${name};`)
         .join("\n"),
       ...enums.map(generateEnum),
-      `${formatCapnpComment(schema.description)}\nstruct ${schema.name} {\n${[...wrappers.values(), ...fields].join("\n\n")}\n}`,
+      `struct ${schema.name} {\n${formatCapnpComment(schema.description, "  ")}\n\n${[...wrappers.values(), ...fields].join("\n\n")}\n}`,
     ]
       .filter(Boolean)
       .join("\n\n") + "\n"

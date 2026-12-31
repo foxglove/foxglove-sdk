@@ -57,36 +57,38 @@ describe("generateCapnp", () => {
       using Cxx = import "/capnp/c++.capnp";
       $Cxx.namespace("foxglove::capnproto");
 
-      # An example enum
       enum ExampleEnum {
-        # Value A
-        a @0 $Cxx.name("ExampleEnumA");
+        # An example enum
 
-        # Value B
+        a @0 $Cxx.name("ExampleEnumA");
+        # Value A
+
         b @1 $Cxx.name("ExampleEnumB");
+        # Value B
       }
 
-      # Example of Cap'n Proto field types
       struct ExampleMessage {
+        # Example of Cap'n Proto field types
+
         struct OptionalBool {
           value @0 :Bool;
         }
 
-        # An optional scalar (NaN indicates this value is unset)
         optionalGain @1 :Float64 = nan;
+        # An optional scalar (NaN indicates this value is unset)
 
-        # A scalar with a default
         scale @2 :Float64 = 1.5;
+        # A scalar with a default
 
-        # An enum field
         exampleEnum @3 :ExampleEnum;
+        # An enum field
 
+        byteVectors @0 :List(Data);
         # Three byte vectors
         # Expected length: 3.
-        byteVectors @0 :List(Data);
 
-        # An optional boolean
         optionalFlag @4 :OptionalBool;
+        # An optional boolean
       }
       "
     `);

@@ -5,11 +5,12 @@
 using Cxx = import "/capnp/c++.capnp";
 $Cxx.namespace("foxglove::capnproto");
 
-# A timestamp composed of seconds and nanoseconds
 struct Timestamp {
-  # The number of seconds since a user-defined epoch
-  sec @0 :UInt32;
+  # A timestamp composed of seconds and nanoseconds
 
-  # The number of nanoseconds since the sec value
+  sec @0 :UInt32;
+  # The number of seconds since a user-defined epoch
+
   nsec @1 :UInt32;
+  # The number of nanoseconds since the sec value
 }

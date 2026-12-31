@@ -10,27 +10,28 @@ using KeyValuePair = import "KeyValuePair.capnp".KeyValuePair;
 using Point2 = import "Point2.capnp".Point2;
 using Timestamp = import "Timestamp.capnp".Timestamp;
 
-# A circle annotation on a 2D image
 struct CircleAnnotation {
-  # Timestamp of circle
-  timestamp @0 :Timestamp;
+  # A circle annotation on a 2D image
 
+  timestamp @0 :Timestamp;
+  # Timestamp of circle
+
+  position @1 :Point2;
   # Center of the circle in 2D image coordinates (pixels).
   # The coordinate uses the top-left corner of the top-left pixel of the image as the origin.
-  position @1 :Point2;
 
-  # Circle diameter in pixels
   diameter @2 :Float64;
+  # Circle diameter in pixels
 
-  # Line thickness in pixels
   thickness @3 :Float64;
+  # Line thickness in pixels
 
-  # Fill color
   fillColor @4 :Color;
+  # Fill color
 
-  # Outline color
   outlineColor @5 :Color;
+  # Outline color
 
-  # Additional user-provided metadata associated with this annotation. Keys must be unique.
   metadata @6 :List(KeyValuePair);
+  # Additional user-provided metadata associated with this annotation. Keys must be unique.
 }

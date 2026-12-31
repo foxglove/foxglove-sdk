@@ -10,48 +10,50 @@ using KeyValuePair = import "KeyValuePair.capnp".KeyValuePair;
 using Point2 = import "Point2.capnp".Point2;
 using Timestamp = import "Timestamp.capnp".Timestamp;
 
-# Type of points annotation
 enum PointsAnnotationType {
-  # Unknown points annotation type
+  # Type of points annotation
+
   unknown @0 $Cxx.name("PointsAnnotationTypeUnknown");
+  # Unknown points annotation type
 
-  # Individual points: 0, 1, 2, ...
   points @1 $Cxx.name("PointsAnnotationTypePoints");
+  # Individual points: 0, 1, 2, ...
 
-  # Closed polygon: 0-1, 1-2, ..., (n-1)-n, n-0
   lineLoop @2 $Cxx.name("PointsAnnotationTypeLineLoop");
+  # Closed polygon: 0-1, 1-2, ..., (n-1)-n, n-0
 
-  # Connected line segments: 0-1, 1-2, ..., (n-1)-n
   lineStrip @3 $Cxx.name("PointsAnnotationTypeLineStrip");
+  # Connected line segments: 0-1, 1-2, ..., (n-1)-n
 
-  # Individual line segments: 0-1, 2-3, 4-5, ...
   lineList @4 $Cxx.name("PointsAnnotationTypeLineList");
+  # Individual line segments: 0-1, 2-3, 4-5, ...
 }
 
-# An array of points on a 2D image
 struct PointsAnnotation {
-  # Timestamp of annotation
+  # An array of points on a 2D image
+
   timestamp @0 :Timestamp;
+  # Timestamp of annotation
 
-  # Type of points annotation to draw
   type @1 :PointsAnnotationType;
+  # Type of points annotation to draw
 
+  points @2 :List(Point2);
   # Points in 2D image coordinates (pixels).
   # These coordinates use the top-left corner of the top-left pixel of the image as the origin.
-  points @2 :List(Point2);
 
-  # Outline color
   outlineColor @3 :Color;
+  # Outline color
 
-  # Per-point colors, if `type` is `POINTS`, or per-segment stroke colors, if `type` is `LINE_LIST`, `LINE_STRIP` or `LINE_LOOP`.
   outlineColors @4 :List(Color);
+  # Per-point colors, if `type` is `POINTS`, or per-segment stroke colors, if `type` is `LINE_LIST`, `LINE_STRIP` or `LINE_LOOP`.
 
-  # Fill color
   fillColor @5 :Color;
+  # Fill color
 
-  # Stroke thickness in pixels
   thickness @6 :Float64;
+  # Stroke thickness in pixels
 
-  # Additional user-provided metadata associated with this annotation. Keys must be unique.
   metadata @7 :List(KeyValuePair);
+  # Additional user-provided metadata associated with this annotation. Keys must be unique.
 }

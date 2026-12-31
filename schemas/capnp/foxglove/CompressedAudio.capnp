@@ -7,11 +7,13 @@ $Cxx.namespace("foxglove::capnproto");
 
 using Timestamp = import "Timestamp.capnp".Timestamp;
 
-# A single chunk of a compressed audio bitstream
 struct CompressedAudio {
-  # Timestamp of the start of the audio chunk
-  timestamp @0 :Timestamp;
+  # A single chunk of a compressed audio bitstream
 
+  timestamp @0 :Timestamp;
+  # Timestamp of the start of the audio chunk
+
+  data @1 :Data;
   # Compressed audio data. Packet duration is determined by the codec during encoding. Messages should generally contain approximately 20 ms of audio.
   #
   # For each `format` value, the `data` field contains compressed audio data serialized as follows:
@@ -31,8 +33,7 @@ struct CompressedAudio {
   #   - Messages form a continuous encoded stream and preserve G.726 predictor and quantizer state across message boundaries.
   # - `aal2-g726-16`, `aal2-g726-24`, `aal2-g726-32`, and `aal2-g726-40`:
   #   - These formats have the same requirements as the corresponding `g726-*` formats, except codewords use the opposite bit-packing order specified for AAL2.
-  data @1 :Data;
 
-  # Format of the audio data. See the `data` field description for supported values. Consumers may support a subset of these formats.
   format @2 :Text;
+  # Format of the audio data. See the `data` field description for supported values. Consumers may support a subset of these formats.
 }

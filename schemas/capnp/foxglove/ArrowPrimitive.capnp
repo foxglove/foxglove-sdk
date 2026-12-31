@@ -8,23 +8,24 @@ $Cxx.namespace("foxglove::capnproto");
 using Color = import "Color.capnp".Color;
 using Pose = import "Pose.capnp".Pose;
 
-# A primitive representing an arrow
 struct ArrowPrimitive {
-  # Position of the arrow's tail and orientation of the arrow. Identity orientation means the arrow points in the +x direction.
+  # A primitive representing an arrow
+
   pose @0 :Pose;
+  # Position of the arrow's tail and orientation of the arrow. Identity orientation means the arrow points in the +x direction.
 
-  # Length of the arrow shaft
   shaftLength @1 :Float64;
+  # Length of the arrow shaft
 
-  # Diameter of the arrow shaft
   shaftDiameter @2 :Float64;
+  # Diameter of the arrow shaft
 
-  # Length of the arrow head
   headLength @3 :Float64;
+  # Length of the arrow head
 
-  # Diameter of the arrow head
   headDiameter @4 :Float64;
+  # Diameter of the arrow head
 
-  # Color of the arrow
   color @5 :Color;
+  # Color of the arrow
 }

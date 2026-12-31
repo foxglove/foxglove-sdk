@@ -9,14 +9,15 @@ using Color = import "Color.capnp".Color;
 using Pose = import "Pose.capnp".Pose;
 using Vector3 = import "Vector3.capnp".Vector3;
 
-# A primitive representing a sphere or ellipsoid
 struct SpherePrimitive {
-  # Position of the center of the sphere and orientation of the sphere
+  # A primitive representing a sphere or ellipsoid
+
   pose @0 :Pose;
+  # Position of the center of the sphere and orientation of the sphere
 
-  # Size (diameter) of the sphere along each axis
   size @1 :Vector3;
+  # Size (diameter) of the sphere along each axis
 
-  # Color of the sphere
   color @2 :Color;
+  # Color of the sphere
 }

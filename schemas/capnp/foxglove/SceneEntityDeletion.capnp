@@ -7,23 +7,25 @@ $Cxx.namespace("foxglove::capnproto");
 
 using Timestamp = import "Timestamp.capnp".Timestamp;
 
-# An enumeration indicating which entities should match a SceneEntityDeletion command
 enum SceneEntityDeletionType {
-  # Delete the existing entity on the same topic that has the provided `id`
-  matchingId @0 $Cxx.name("SceneEntityDeletionTypeMatchingId");
+  # An enumeration indicating which entities should match a SceneEntityDeletion command
 
-  # Delete all existing entities on the same topic
+  matchingId @0 $Cxx.name("SceneEntityDeletionTypeMatchingId");
+  # Delete the existing entity on the same topic that has the provided `id`
+
   all @1 $Cxx.name("SceneEntityDeletionTypeAll");
+  # Delete all existing entities on the same topic
 }
 
-# Command to remove previously published entities
 struct SceneEntityDeletion {
-  # Timestamp of the deletion. Only matching entities earlier than this timestamp will be deleted.
+  # Command to remove previously published entities
+
   timestamp @0 :Timestamp;
+  # Timestamp of the deletion. Only matching entities earlier than this timestamp will be deleted.
 
-  # Type of deletion action to perform
   type @1 :SceneEntityDeletionType;
+  # Type of deletion action to perform
 
-  # Identifier which must match if `type` is `MATCHING_ID`.
   id @2 :Text;
+  # Identifier which must match if `type` is `MATCHING_ID`.
 }

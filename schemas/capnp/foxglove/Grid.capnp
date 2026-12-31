@@ -10,29 +10,31 @@ using Pose = import "Pose.capnp".Pose;
 using Timestamp = import "Timestamp.capnp".Timestamp;
 using Vector2 = import "Vector2.capnp".Vector2;
 
-# A 2D grid of data
 struct Grid {
-  # Timestamp of grid
+  # A 2D grid of data
+
   timestamp @0 :Timestamp;
+  # Timestamp of grid
 
-  # Frame of reference
   frameId @1 :Text;
+  # Frame of reference
 
-  # Origin of grid's corner relative to frame of reference; grid is positioned in the x-y plane relative to this origin
   pose @2 :Pose;
+  # Origin of grid's corner relative to frame of reference; grid is positioned in the x-y plane relative to this origin
 
-  # Number of grid columns
   columnCount @3 :UInt32;
+  # Number of grid columns
 
-  # Size of single grid cell along x and y axes, relative to `pose`
   cellSize @4 :Vector2;
+  # Size of single grid cell along x and y axes, relative to `pose`
 
-  # Number of bytes between rows in `data`
   rowStride @5 :UInt32;
+  # Number of bytes between rows in `data`
 
-  # Number of bytes between cells within a row in `data`
   cellStride @6 :UInt32;
+  # Number of bytes between cells within a row in `data`
 
+  fields @7 :List(PackedElementField);
   # Fields in `data`. `red`, `green`, `blue`, and `alpha` are optional for customizing the grid's color.
   # To enable RGB color visualization in the [3D panel](https://docs.foxglove.dev/docs/visualization/panels/3d#rgba-separate-fields-color-mode), include **all four** of these fields in your `fields` array:
   #
@@ -71,12 +73,11 @@ struct Grid {
   # ```
   #
   # When these fields are present, the 3D panel will offer additional "Color Mode" options including "RGBA (separate fields)" to visualize the RGB data directly. For elevation visualization, set the "Elevation field" to your elevation layer name.
-  fields @7 :List(PackedElementField);
 
+  data @8 :Data;
   # Grid cell data, interpreted using `fields`, in row-major (y-major) order.
   # For the data element starting at byte offset i, the coordinates of its corner closest to the origin will be:
   #
   # - y = i / row_stride * cell_size.y
   # - x = (i % row_stride) / cell_stride * cell_size.x
-  data @8 :Data;
 }

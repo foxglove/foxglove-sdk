@@ -9,20 +9,21 @@ using Color = import "Color.capnp".Color;
 using Pose = import "Pose.capnp".Pose;
 using Vector3 = import "Vector3.capnp".Vector3;
 
-# A primitive representing a cylinder, elliptic cylinder, or truncated cone
 struct CylinderPrimitive {
-  # Position of the center of the cylinder and orientation of the cylinder. The flat face(s) are perpendicular to the z-axis.
+  # A primitive representing a cylinder, elliptic cylinder, or truncated cone
+
   pose @0 :Pose;
+  # Position of the center of the cylinder and orientation of the cylinder. The flat face(s) are perpendicular to the z-axis.
 
-  # Size of the cylinder's bounding box
   size @1 :Vector3;
+  # Size of the cylinder's bounding box
 
-  # 0-1, ratio of the diameter of the cylinder's bottom face (min z) to the bottom of the bounding box
   bottomScale @2 :Float64;
+  # 0-1, ratio of the diameter of the cylinder's bottom face (min z) to the bottom of the bounding box
 
-  # 0-1, ratio of the diameter of the cylinder's top face (max z) to the top of the bounding box
   topScale @3 :Float64;
+  # 0-1, ratio of the diameter of the cylinder's top face (max z) to the top of the bounding box
 
-  # Color of the cylinder
   color @4 :Color;
+  # Color of the cylinder
 }

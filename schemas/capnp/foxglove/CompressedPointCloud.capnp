@@ -8,22 +8,23 @@ $Cxx.namespace("foxglove::capnproto");
 using Pose = import "Pose.capnp".Pose;
 using Timestamp = import "Timestamp.capnp".Timestamp;
 
-# A compressed point cloud. A decoder for `format` must decompress `data`, using metadata stored in the compressed payload to recover point positions and any additional per-point attributes. The decoded point cloud must include at least 2 coordinate fields from `x`, `y`, and `z`; `red`, `green`, `blue`, and `alpha` are optional for customizing each point's color.
 struct CompressedPointCloud {
-  # Timestamp of point cloud
+  # A compressed point cloud. A decoder for `format` must decompress `data`, using metadata stored in the compressed payload to recover point positions and any additional per-point attributes. The decoded point cloud must include at least 2 coordinate fields from `x`, `y`, and `z`; `red`, `green`, `blue`, and `alpha` are optional for customizing each point's color.
+
   timestamp @0 :Timestamp;
+  # Timestamp of point cloud
 
-  # Frame of reference
   frameId @1 :Text;
+  # Frame of reference
 
-  # The origin of the point cloud relative to the frame of reference
   pose @2 :Pose;
+  # The origin of the point cloud relative to the frame of reference
 
-  # Compressed point cloud data for exactly one point cloud, including any format-specific metadata needed to describe the decoded point attributes.
   data @3 :Data;
+  # Compressed point cloud data for exactly one point cloud, including any format-specific metadata needed to describe the decoded point attributes.
 
+  format @4 :Text;
   # Point cloud compression format.
   #
   # Supported values: `draco` ([Google Draco](https://google.github.io/draco/)).
-  format @4 :Text;
 }

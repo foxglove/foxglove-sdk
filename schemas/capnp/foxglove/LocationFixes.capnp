@@ -7,8 +7,9 @@ $Cxx.namespace("foxglove::capnproto");
 
 using LocationFix = import "LocationFix.capnp".LocationFix;
 
-# A group of LocationFix messages
 struct LocationFixes {
-  # An array of location fixes
+  # A group of LocationFix messages
+
   fixes @0 :List(LocationFix);
+  # An array of location fixes
 }

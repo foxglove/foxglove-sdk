@@ -7,28 +7,30 @@ $Cxx.namespace("foxglove::capnproto");
 
 using Timestamp = import "Timestamp.capnp".Timestamp;
 
-# Camera calibration parameters
 struct CameraCalibration {
-  # Timestamp of calibration data
+  # Camera calibration parameters
+
   timestamp @0 :Timestamp;
+  # Timestamp of calibration data
 
-  # Frame of reference for the camera. The origin of the frame is the optical center of the camera. +x points to the right in the image, +y points down, and +z points into the plane of the image.
   frameId @1 :Text;
+  # Frame of reference for the camera. The origin of the frame is the optical center of the camera. +x points to the right in the image, +y points down, and +z points into the plane of the image.
 
-  # Image width
   width @2 :UInt32;
+  # Image width
 
-  # Image height
   height @3 :UInt32;
+  # Image height
 
+  distortionModel @4 :Text;
   # Name of distortion model
   #
   # Supported parameters: `plumb_bob` (k1, k2, p1, p2, k3), `rational_polynomial` (k1, k2, p1, p2, k3, k4, k5, k6), and `kannala_brandt` (k1, k2, k3, k4), and `fisheye62` (k0, k1, k2, k3, p0, p1, crit_theta [optional]). `plumb_bob` and `rational_polynomial` models are based on the pinhole model [OpenCV's](https://docs.opencv.org/4.11.0/d9/d0c/group__calib3d.html) [pinhole camera model](https://en.wikipedia.org/wiki/Distortion_%28optics%29#Software_correction). The `kannala_brandt` model matches the [OpenvCV fisheye](https://docs.opencv.org/4.11.0/db/d58/group__calib3d__fisheye.html) model. The `fisheye62` model matches the [Project Aria's Fisheye62 Model](https://facebookresearch.github.io/projectaria_tools/docs/tech_insights/camera_intrinsic_models).
-  distortionModel @4 :Text;
 
-  # Distortion parameters
   d @5 :List(Float64);
+  # Distortion parameters
 
+  k @6 :List(Float64);
   # Intrinsic camera matrix (3x3 row-major matrix)
   #
   # A 3x3 row-major matrix for the raw (distorted) image.
@@ -43,14 +45,14 @@ struct CameraCalibration {
   #
   # **Uncalibrated cameras:** Following ROS conventions for [CameraInfo](https://docs.ros.org/en/noetic/api/sensor_msgs/html/msg/CameraInfo.html), Foxglove also treats K[0] == 0.0 as indicating an uncalibrated camera, and calibration data will be ignored.
   # Expected length: 9.
-  k @6 :List(Float64);
 
+  r @7 :List(Float64);
   # Rectification matrix (stereo cameras only, 3x3 row-major matrix)
   #
   # A rotation matrix aligning the camera coordinate system to the ideal stereo image plane so that epipolar lines in both stereo images are parallel.
   # Expected length: 9.
-  r @7 :List(Float64);
 
+  p @8 :List(Float64);
   # Projection/camera matrix (3x4 row-major matrix)
   #
   # ```
@@ -77,5 +79,4 @@ struct CameraCalibration {
   #
   # This holds for both images of a stereo pair.
   # Expected length: 12.
-  p @8 :List(Float64);
 }

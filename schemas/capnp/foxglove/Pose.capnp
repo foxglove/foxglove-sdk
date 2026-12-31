@@ -8,11 +8,12 @@ $Cxx.namespace("foxglove::capnproto");
 using Quaternion = import "Quaternion.capnp".Quaternion;
 using Vector3 = import "Vector3.capnp".Vector3;
 
-# A position and orientation for an object or reference frame in 3D space
 struct Pose {
-  # Point denoting position in 3D space
-  position @0 :Vector3;
+  # A position and orientation for an object or reference frame in 3D space
 
-  # Quaternion denoting orientation in 3D space
+  position @0 :Vector3;
+  # Point denoting position in 3D space
+
   orientation @1 :Quaternion;
+  # Quaternion denoting orientation in 3D space
 }

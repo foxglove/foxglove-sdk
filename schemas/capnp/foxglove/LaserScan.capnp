@@ -8,26 +8,27 @@ $Cxx.namespace("foxglove::capnproto");
 using Pose = import "Pose.capnp".Pose;
 using Timestamp = import "Timestamp.capnp".Timestamp;
 
-# A single scan from a planar laser range-finder
 struct LaserScan {
-  # Timestamp of scan
+  # A single scan from a planar laser range-finder
+
   timestamp @0 :Timestamp;
+  # Timestamp of scan
 
-  # Frame of reference
   frameId @1 :Text;
+  # Frame of reference
 
-  # Origin of scan relative to frame of reference; points are positioned in the x-y plane relative to this origin; angles are interpreted as counterclockwise rotations around the z axis with 0 rad being in the +x direction
   pose @2 :Pose;
+  # Origin of scan relative to frame of reference; points are positioned in the x-y plane relative to this origin; angles are interpreted as counterclockwise rotations around the z axis with 0 rad being in the +x direction
 
-  # Bearing of first point, in radians
   startAngle @3 :Float64;
+  # Bearing of first point, in radians
 
-  # Bearing of last point, in radians
   endAngle @4 :Float64;
+  # Bearing of last point, in radians
 
-  # Distance of detections from origin; assumed to be at equally-spaced angles between `start_angle` and `end_angle`
   ranges @5 :List(Float64);
+  # Distance of detections from origin; assumed to be at equally-spaced angles between `start_angle` and `end_angle`
 
-  # Intensity of detections
   intensities @6 :List(Float64);
+  # Intensity of detections
 }

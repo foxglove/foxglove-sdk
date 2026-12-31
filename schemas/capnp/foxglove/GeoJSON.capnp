@@ -5,8 +5,9 @@
 using Cxx = import "/capnp/c++.capnp";
 $Cxx.namespace("foxglove::capnproto");
 
-# GeoJSON data for annotating maps
 struct GeoJSON {
-  # GeoJSON data encoded as a UTF-8 string
+  # GeoJSON data for annotating maps
+
   geojson @0 :Text;
+  # GeoJSON data encoded as a UTF-8 string
 }

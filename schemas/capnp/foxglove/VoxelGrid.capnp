@@ -10,43 +10,44 @@ using Pose = import "Pose.capnp".Pose;
 using Timestamp = import "Timestamp.capnp".Timestamp;
 using Vector3 = import "Vector3.capnp".Vector3;
 
-# A 3D grid of data
 struct VoxelGrid {
-  # Timestamp of grid
+  # A 3D grid of data
+
   timestamp @0 :Timestamp;
+  # Timestamp of grid
 
-  # Frame of reference
   frameId @1 :Text;
+  # Frame of reference
 
-  # Origin of the grid’s lower-front-left corner in the reference frame. The grid’s pose is defined relative to this corner, so an untransformed grid with an identity orientation has this corner at the origin.
   pose @2 :Pose;
+  # Origin of the grid’s lower-front-left corner in the reference frame. The grid’s pose is defined relative to this corner, so an untransformed grid with an identity orientation has this corner at the origin.
 
-  # Number of grid rows
   rowCount @3 :UInt32;
+  # Number of grid rows
 
-  # Number of grid columns
   columnCount @4 :UInt32;
+  # Number of grid columns
 
-  # Size of single grid cell along x, y, and z axes, relative to `pose`
   cellSize @5 :Vector3;
+  # Size of single grid cell along x, y, and z axes, relative to `pose`
 
-  # Number of bytes between depth slices in `data`
   sliceStride @6 :UInt32;
+  # Number of bytes between depth slices in `data`
 
-  # Number of bytes between rows in `data`
   rowStride @7 :UInt32;
+  # Number of bytes between rows in `data`
 
-  # Number of bytes between cells within a row in `data`
   cellStride @8 :UInt32;
+  # Number of bytes between cells within a row in `data`
 
-  # Fields in `data`. `red`, `green`, `blue`, and `alpha` are optional for customizing the grid's color.
   fields @9 :List(PackedElementField);
+  # Fields in `data`. `red`, `green`, `blue`, and `alpha` are optional for customizing the grid's color.
 
+  data @10 :Data;
   # Grid cell data, interpreted using `fields`, in depth-major, row-major (Z-Y-X) order.
   # For the data element starting at byte offset i, the coordinates of its corner closest to the origin will be:
   #
   # - z = i / slice_stride * cell_size.z
   # - y = (i % slice_stride) / row_stride * cell_size.y
   # - x = (i % row_stride) / cell_stride * cell_size.x
-  data @10 :Data;
 }

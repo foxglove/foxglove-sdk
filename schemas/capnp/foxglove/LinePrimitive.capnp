@@ -9,43 +9,45 @@ using Color = import "Color.capnp".Color;
 using Point3 = import "Point3.capnp".Point3;
 using Pose = import "Pose.capnp".Pose;
 
-# An enumeration indicating how input points should be interpreted to create lines
 enum LineType {
-  # Connected line segments: 0-1, 1-2, ..., (n-1)-n
+  # An enumeration indicating how input points should be interpreted to create lines
+
   lineStrip @0 $Cxx.name("LineTypeLineStrip");
+  # Connected line segments: 0-1, 1-2, ..., (n-1)-n
 
-  # Closed polygon: 0-1, 1-2, ..., (n-1)-n, n-0
   lineLoop @1 $Cxx.name("LineTypeLineLoop");
+  # Closed polygon: 0-1, 1-2, ..., (n-1)-n, n-0
 
-  # Individual line segments: 0-1, 2-3, 4-5, ...
   lineList @2 $Cxx.name("LineTypeLineList");
+  # Individual line segments: 0-1, 2-3, 4-5, ...
 }
 
-# A primitive representing a series of points connected by lines
 struct LinePrimitive {
-  # Drawing primitive to use for lines
+  # A primitive representing a series of points connected by lines
+
   type @0 :LineType;
+  # Drawing primitive to use for lines
 
-  # Origin of lines relative to reference frame
   pose @1 :Pose;
+  # Origin of lines relative to reference frame
 
-  # Line thickness
   thickness @2 :Float64;
+  # Line thickness
 
-  # Indicates whether `thickness` is a fixed size in screen pixels (true), or specified in world coordinates and scales with distance from the camera (false)
   scaleInvariant @3 :Bool;
+  # Indicates whether `thickness` is a fixed size in screen pixels (true), or specified in world coordinates and scales with distance from the camera (false)
 
-  # Points along the line
   points @4 :List(Point3);
+  # Points along the line
 
-  # Solid color to use for the whole line. Ignored if `colors` is non-empty.
   color @5 :Color;
+  # Solid color to use for the whole line. Ignored if `colors` is non-empty.
 
-  # Per-point colors (if non-empty, must have the same length as `points`).
   colors @6 :List(Color);
+  # Per-point colors (if non-empty, must have the same length as `points`).
 
+  indices @7 :List(UInt32);
   # Indices into the `points` and `colors` attribute arrays, which can be used to avoid duplicating attribute data.
   #
   # If omitted or empty, indexing will not be used. This default behavior is equivalent to specifying [0, 1, ..., N-1] for the indices (where N is the number of `points` provided).
-  indices @7 :List(UInt32);
 }

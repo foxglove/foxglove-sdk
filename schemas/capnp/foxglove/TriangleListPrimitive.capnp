@@ -9,22 +9,23 @@ using Color = import "Color.capnp".Color;
 using Point3 = import "Point3.capnp".Point3;
 using Pose = import "Pose.capnp".Pose;
 
-# A primitive representing a set of triangles or a surface tiled by triangles
 struct TriangleListPrimitive {
-  # Origin of triangles relative to reference frame
+  # A primitive representing a set of triangles or a surface tiled by triangles
+
   pose @0 :Pose;
+  # Origin of triangles relative to reference frame
 
-  # Vertices to use for triangles, interpreted as a list of triples (0-1-2, 3-4-5, ...)
   points @1 :List(Point3);
+  # Vertices to use for triangles, interpreted as a list of triples (0-1-2, 3-4-5, ...)
 
-  # Solid color to use for the whole shape. Ignored if `colors` is non-empty.
   color @2 :Color;
+  # Solid color to use for the whole shape. Ignored if `colors` is non-empty.
 
-  # Per-vertex colors (if specified, must have the same length as `points`).
   colors @3 :List(Color);
+  # Per-vertex colors (if specified, must have the same length as `points`).
 
+  indices @4 :List(UInt32);
   # Indices into the `points` and `colors` attribute arrays, which can be used to avoid duplicating attribute data.
   #
   # If omitted or empty, indexing will not be used. This default behavior is equivalent to specifying [0, 1, ..., N-1] for the indices (where N is the number of `points` provided).
-  indices @4 :List(UInt32);
 }

@@ -9,26 +9,27 @@ using Color = import "Color.capnp".Color;
 using Pose = import "Pose.capnp".Pose;
 using Vector3 = import "Vector3.capnp".Vector3;
 
-# A primitive representing a 3D model file loaded from an external URL or embedded data
 struct ModelPrimitive {
-  # Origin of model relative to reference frame
+  # A primitive representing a 3D model file loaded from an external URL or embedded data
+
   pose @0 :Pose;
+  # Origin of model relative to reference frame
 
-  # Scale factor to apply to the model along each axis
   scale @1 :Vector3;
+  # Scale factor to apply to the model along each axis
 
-  # Solid color to use for the whole model if `override_color` is true.
   color @2 :Color;
+  # Solid color to use for the whole model if `override_color` is true.
 
-  # Whether to use the color specified in `color` instead of any materials embedded in the original model.
   overrideColor @3 :Bool;
+  # Whether to use the color specified in `color` instead of any materials embedded in the original model.
 
-  # URL pointing to model file. One of `url` or `data` should be non-empty.
   url @4 :Text;
+  # URL pointing to model file. One of `url` or `data` should be non-empty.
 
-  # [Media type](https://developer.mozilla.org/en-US/docs/Web/HTTP/Basics_of_HTTP/MIME_types) of embedded model (e.g. `model/gltf-binary`). Required if `data` is provided instead of `url`. Overrides the inferred media type if `url` is provided.
   mediaType @5 :Text;
+  # [Media type](https://developer.mozilla.org/en-US/docs/Web/HTTP/Basics_of_HTTP/MIME_types) of embedded model (e.g. `model/gltf-binary`). Required if `data` is provided instead of `url`. Overrides the inferred media type if `url` is provided.
 
-  # Embedded model. One of `url` or `data` should be non-empty. If `data` is non-empty, `media_type` must be set to indicate the type of the data.
   data @6 :Data;
+  # Embedded model. One of `url` or `data` should be non-empty. If `data` is non-empty, `media_type` must be set to indicate the type of the data.
 }

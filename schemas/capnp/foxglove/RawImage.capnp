@@ -7,26 +7,28 @@ $Cxx.namespace("foxglove::capnproto");
 
 using Timestamp = import "Timestamp.capnp".Timestamp;
 
-# A raw image
 struct RawImage {
-  # Timestamp of image
+  # A raw image
+
   timestamp @0 :Timestamp;
+  # Timestamp of image
 
-  # Frame of reference for the image. The origin of the frame is the optical center of the camera. +x points to the right in the image, +y points down, and +z points into the plane of the image.
   frameId @1 :Text;
+  # Frame of reference for the image. The origin of the frame is the optical center of the camera. +x points to the right in the image, +y points down, and +z points into the plane of the image.
 
-  # Image width in pixels
   width @2 :UInt32;
+  # Image width in pixels
 
-  # Image height in pixels
   height @3 :UInt32;
+  # Image height in pixels
 
-  # Encoding of the raw image data. See the `data` field description for supported values.
   encoding @4 :Text;
+  # Encoding of the raw image data. See the `data` field description for supported values.
 
-  # Byte length of a single row. This is usually some multiple of `width` depending on the encoding, but can be greater to incorporate padding.
   step @5 :UInt32;
+  # Byte length of a single row. This is usually some multiple of `width` depending on the encoding, but can be greater to incorporate padding.
 
+  data @6 :Data;
   # Raw image data.
   #
   # For each `encoding` value, the `data` field contains image pixel data serialized as follows:
@@ -89,5 +91,4 @@ struct RawImage {
   # - `mono16` or `16UC1`:
   #   - Pixel brightness is represented as 16-bit unsigned little-endian integers. Rendering of these values is controlled in [Image panel color mode settings](https://docs.foxglove.dev/docs/visualization/panels/image#general).
   #   - `step` must be greater than or equal to `width` * 2.
-  data @6 :Data;
 }

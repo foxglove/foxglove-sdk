@@ -8,11 +8,12 @@ $Cxx.namespace("foxglove::capnproto");
 using SceneEntity = import "SceneEntity.capnp".SceneEntity;
 using SceneEntityDeletion = import "SceneEntityDeletion.capnp".SceneEntityDeletion;
 
-# An update to the entities displayed in a 3D scene
 struct SceneUpdate {
-  # Scene entities to delete
-  deletions @0 :List(SceneEntityDeletion);
+  # An update to the entities displayed in a 3D scene
 
-  # Scene entities to add or replace
+  deletions @0 :List(SceneEntityDeletion);
+  # Scene entities to delete
+
   entities @1 :List(SceneEntity);
+  # Scene entities to add or replace
 }

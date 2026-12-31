@@ -11,20 +11,21 @@ using PointsAnnotation = import "PointsAnnotation.capnp".PointsAnnotation;
 using TextAnnotation = import "TextAnnotation.capnp".TextAnnotation;
 using Timestamp = import "Timestamp.capnp".Timestamp;
 
-# Array of annotations for a 2D image
 struct ImageAnnotations {
-  # Timestamp of the image annotations. When set, individual annotation timestamps will be ignored.
+  # Array of annotations for a 2D image
+
   timestamp @0 :Timestamp;
+  # Timestamp of the image annotations. When set, individual annotation timestamps will be ignored.
 
-  # Circle annotations
   circles @1 :List(CircleAnnotation);
+  # Circle annotations
 
-  # Points annotations
   points @2 :List(PointsAnnotation);
+  # Points annotations
 
-  # Text annotations
   texts @3 :List(TextAnnotation);
+  # Text annotations
 
-  # Additional user-provided metadata associated with the image annotations. Keys must be unique within this object. Per-annotation metadata takes precedence over these values.
   metadata @4 :List(KeyValuePair);
+  # Additional user-provided metadata associated with the image annotations. Keys must be unique within this object. Per-annotation metadata takes precedence over these values.
 }

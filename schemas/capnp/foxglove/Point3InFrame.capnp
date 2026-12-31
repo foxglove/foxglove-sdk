@@ -8,14 +8,15 @@ $Cxx.namespace("foxglove::capnproto");
 using Point3 = import "Point3.capnp".Point3;
 using Timestamp = import "Timestamp.capnp".Timestamp;
 
-# A timestamped point for a position in 3D space
 struct Point3InFrame {
-  # Timestamp of point
+  # A timestamped point for a position in 3D space
+
   timestamp @0 :Timestamp;
+  # Timestamp of point
 
-  # Frame of reference for point position
   frameId @1 :Text;
+  # Frame of reference for point position
 
-  # Point in 3D space
   point @2 :Point3;
+  # Point in 3D space
 }

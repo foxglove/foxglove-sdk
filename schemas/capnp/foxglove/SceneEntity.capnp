@@ -17,47 +17,48 @@ using TextPrimitive = import "TextPrimitive.capnp".TextPrimitive;
 using Timestamp = import "Timestamp.capnp".Timestamp;
 using TriangleListPrimitive = import "TriangleListPrimitive.capnp".TriangleListPrimitive;
 
-# A visual element in a 3D scene. An entity may be composed of multiple primitives which all share the same frame of reference.
 struct SceneEntity {
-  # Timestamp of the entity
+  # A visual element in a 3D scene. An entity may be composed of multiple primitives which all share the same frame of reference.
+
   timestamp @0 :Timestamp;
+  # Timestamp of the entity
 
-  # Frame of reference
   frameId @1 :Text;
+  # Frame of reference
 
-  # Identifier for the entity. A entity will replace any prior entity on the same topic with the same `id`.
   id @2 :Text;
+  # Identifier for the entity. A entity will replace any prior entity on the same topic with the same `id`.
 
-  # Length of time (relative to `timestamp`) after which the entity should be automatically removed. Zero value indicates the entity should remain visible until it is replaced or deleted.
   lifetime @3 :Duration;
+  # Length of time (relative to `timestamp`) after which the entity should be automatically removed. Zero value indicates the entity should remain visible until it is replaced or deleted.
 
-  # False indicates the entity should keep its location in the fixed frame until a new entity is published. True indicates the entity should follow the frame specified in `frame_id` as it moves relative to the fixed frame when new transform messages are received.
   frameLocked @4 :Bool;
+  # False indicates the entity should keep its location in the fixed frame until a new entity is published. True indicates the entity should follow the frame specified in `frame_id` as it moves relative to the fixed frame when new transform messages are received.
 
-  # Additional user-provided metadata associated with the entity. Keys must be unique.
   metadata @5 :List(KeyValuePair);
+  # Additional user-provided metadata associated with the entity. Keys must be unique.
 
-  # Arrow primitives
   arrows @6 :List(ArrowPrimitive);
+  # Arrow primitives
 
-  # Cube primitives
   cubes @7 :List(CubePrimitive);
+  # Cube primitives
 
-  # Sphere primitives
   spheres @8 :List(SpherePrimitive);
+  # Sphere primitives
 
-  # Cylinder primitives
   cylinders @9 :List(CylinderPrimitive);
+  # Cylinder primitives
 
-  # Line primitives
   lines @10 :List(LinePrimitive);
+  # Line primitives
 
-  # Triangle list primitives
   triangles @11 :List(TriangleListPrimitive);
+  # Triangle list primitives
 
-  # Text primitives
   texts @12 :List(TextPrimitive);
+  # Text primitives
 
-  # Model primitives
   models @13 :List(ModelPrimitive);
+  # Model primitives
 }

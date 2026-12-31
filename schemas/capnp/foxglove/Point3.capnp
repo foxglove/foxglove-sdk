@@ -5,14 +5,15 @@
 using Cxx = import "/capnp/c++.capnp";
 $Cxx.namespace("foxglove::capnproto");
 
-# A point representing a position in 3D space
 struct Point3 {
-  # x coordinate position
+  # A point representing a position in 3D space
+
   x @0 :Float64;
+  # x coordinate position
 
-  # y coordinate position
   y @1 :Float64;
+  # y coordinate position
 
-  # z coordinate position
   z @2 :Float64;
+  # z coordinate position
 }

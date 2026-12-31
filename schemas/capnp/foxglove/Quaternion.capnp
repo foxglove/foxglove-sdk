@@ -5,17 +5,18 @@
 using Cxx = import "/capnp/c++.capnp";
 $Cxx.namespace("foxglove::capnproto");
 
-# A [quaternion](https://eater.net/quaternions) representing a rotation in 3D space
 struct Quaternion {
-  # x value
+  # A [quaternion](https://eater.net/quaternions) representing a rotation in 3D space
+
   x @0 :Float64;
+  # x value
 
-  # y value
   y @1 :Float64;
+  # y value
 
-  # z value
   z @2 :Float64;
+  # z value
 
-  # w value
   w @3 :Float64 = 1;
+  # w value
 }

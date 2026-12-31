@@ -5,11 +5,12 @@
 using Cxx = import "/capnp/c++.capnp";
 $Cxx.namespace("foxglove::capnproto");
 
-# A vector in 2D space that represents a direction only
 struct Vector2 {
-  # x component
-  x @0 :Float64;
+  # A vector in 2D space that represents a direction only
 
-  # y component
+  x @0 :Float64;
+  # x component
+
   y @1 :Float64;
+  # y component
 }

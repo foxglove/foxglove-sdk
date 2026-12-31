@@ -7,16 +7,18 @@ $Cxx.namespace("foxglove::capnproto");
 
 using Timestamp = import "Timestamp.capnp".Timestamp;
 
-# A single frame of a compressed video bitstream
 struct CompressedVideo {
-  # Timestamp of video frame
-  timestamp @0 :Timestamp;
+  # A single frame of a compressed video bitstream
 
+  timestamp @0 :Timestamp;
+  # Timestamp of video frame
+
+  frameId @1 :Text;
   # Frame of reference for the video.
   #
   # The origin of the frame is the optical center of the camera. +x points to the right in the video, +y points down, and +z points into the plane of the video.
-  frameId @1 :Text;
 
+  data @2 :Data;
   # Compressed video frame data.
   #
   # For packet-based video codecs this data must begin and end on packet boundaries (no partial packets), and must contain enough video packets to decode exactly one image (either a keyframe or delta frame). Note: Foxglove does not support video streams that include B frames because they require lookahead.
@@ -40,12 +42,11 @@ struct CompressedVideo {
   #   - Use the "Low overhead bitstream format" (section 5.2)
   #   - Each CompressedVideo message should contain enough OBUs to decode exactly one video frame
   #   - Each message containing a key frame must also include a Sequence Header OBU
-  data @2 :Data;
 
+  format @3 :Text;
   # Video format.
   #
   # Supported values: `h264`, `h265`, `vp9`, `av1`.
   #
   # Note: compressed video support is subject to hardware limitations and patent licensing, so not all encodings may be supported on all platforms. See more about [H.265 support](https://caniuse.com/hevc), [VP9 support](https://caniuse.com/webm), and [AV1 support](https://caniuse.com/av1).
-  format @3 :Text;
 }

@@ -7,8 +7,9 @@ $Cxx.namespace("foxglove::capnproto");
 
 using FrameTransform = import "FrameTransform.capnp".FrameTransform;
 
-# An array of FrameTransform messages
 struct FrameTransforms {
-  # Array of transforms
+  # An array of FrameTransform messages
+
   transforms @0 :List(FrameTransform);
+  # Array of transforms
 }

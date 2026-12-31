@@ -5,17 +5,18 @@
 using Cxx = import "/capnp/c++.capnp";
 $Cxx.namespace("foxglove::capnproto");
 
-# A color in RGBA format
 struct Color {
-  # Red value between 0 and 1
+  # A color in RGBA format
+
   r @0 :Float64 = 1;
+  # Red value between 0 and 1
 
-  # Green value between 0 and 1
   g @1 :Float64 = 1;
+  # Green value between 0 and 1
 
-  # Blue value between 0 and 1
   b @2 :Float64 = 1;
+  # Blue value between 0 and 1
 
-  # Alpha value between 0 and 1
   a @3 :Float64 = 1;
+  # Alpha value between 0 and 1
 }

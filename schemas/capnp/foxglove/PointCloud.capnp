@@ -9,23 +9,24 @@ using PackedElementField = import "PackedElementField.capnp".PackedElementField;
 using Pose = import "Pose.capnp".Pose;
 using Timestamp = import "Timestamp.capnp".Timestamp;
 
-# A collection of N-dimensional points, which may contain additional fields with information like normals, intensity, etc.
 struct PointCloud {
-  # Timestamp of point cloud
+  # A collection of N-dimensional points, which may contain additional fields with information like normals, intensity, etc.
+
   timestamp @0 :Timestamp;
+  # Timestamp of point cloud
 
-  # Frame of reference
   frameId @1 :Text;
+  # Frame of reference
 
-  # The origin of the point cloud relative to the frame of reference
   pose @2 :Pose;
+  # The origin of the point cloud relative to the frame of reference
 
-  # Number of bytes between points in the `data`
   pointStride @3 :UInt32;
+  # Number of bytes between points in the `data`
 
-  # Fields in `data`. At least 2 coordinate fields from `x`, `y`, and `z` are required for each point's position; `red`, `green`, `blue`, and `alpha` are optional for customizing each point's color.
   fields @4 :List(PackedElementField);
+  # Fields in `data`. At least 2 coordinate fields from `x`, `y`, and `z` are required for each point's position; `red`, `green`, `blue`, and `alpha` are optional for customizing each point's color.
 
-  # Point data, interpreted using `fields`
   data @5 :Data;
+  # Point data, interpreted using `fields`
 }

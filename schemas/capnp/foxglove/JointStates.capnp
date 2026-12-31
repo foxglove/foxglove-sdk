@@ -8,11 +8,12 @@ $Cxx.namespace("foxglove::capnproto");
 using JointState = import "JointState.capnp".JointState;
 using Timestamp = import "Timestamp.capnp".Timestamp;
 
-# The state of a set of joints at a given time.
 struct JointStates {
-  # Timestamp of the joint states
-  timestamp @0 :Timestamp;
+  # The state of a set of joints at a given time.
 
-  # Joint states
+  timestamp @0 :Timestamp;
+  # Timestamp of the joint states
+
   joints @1 :List(JointState);
+  # Joint states
 }

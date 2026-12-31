@@ -10,54 +10,56 @@ using KeyValuePair = import "KeyValuePair.capnp".KeyValuePair;
 using Timestamp = import "Timestamp.capnp".Timestamp;
 using Vector3 = import "Vector3.capnp".Vector3;
 
-# Type of position covariance
 enum PositionCovarianceType {
-  # Unknown position covariance type
+  # Type of position covariance
+
   unknown @0 $Cxx.name("PositionCovarianceTypeUnknown");
+  # Unknown position covariance type
 
-  # Position covariance is approximated
   approximated @1 $Cxx.name("PositionCovarianceTypeApproximated");
+  # Position covariance is approximated
 
-  # Position covariance is per-axis, so put it along the diagonal
   diagonalKnown @2 $Cxx.name("PositionCovarianceTypeDiagonalKnown");
+  # Position covariance is per-axis, so put it along the diagonal
 
-  # Position covariance of the fix is known
   known @3 $Cxx.name("PositionCovarianceTypeKnown");
+  # Position covariance of the fix is known
 }
 
-# A navigation satellite fix for any Global Navigation Satellite System
 struct LocationFix {
-  # Timestamp of the message
+  # A navigation satellite fix for any Global Navigation Satellite System
+
   timestamp @0 :Timestamp;
+  # Timestamp of the message
 
-  # Frame for the sensor. Latitude and longitude readings are at the origin of the frame.
   frameId @1 :Text;
+  # Frame for the sensor. Latitude and longitude readings are at the origin of the frame.
 
-  # Latitude in degrees
   latitude @2 :Float64;
+  # Latitude in degrees
 
-  # Longitude in degrees
   longitude @3 :Float64;
+  # Longitude in degrees
 
-  # Altitude in meters
   altitude @4 :Float64;
+  # Altitude in meters
 
+  positionCovariance @5 :List(Float64);
   # Position covariance (m^2) defined relative to a tangential plane through the reported position. The components are East, North, and Up (ENU), in row-major order.
   # Expected length: 9.
-  positionCovariance @5 :List(Float64);
 
-  # If `position_covariance` is available, `position_covariance_type` must be set to indicate the type of covariance.
   positionCovarianceType @6 :PositionCovarianceType;
+  # If `position_covariance` is available, `position_covariance_type` must be set to indicate the type of covariance.
 
-  # Heading (yaw angle), in radians, measured clockwise from north (NaN indicates this value is unset)
   heading @7 :Float64 = nan;
+  # Heading (yaw angle), in radians, measured clockwise from north (NaN indicates this value is unset)
 
-  # Velocity in local East-North-Up (ENU) frame in m/s
   velocity @8 :Vector3;
+  # Velocity in local East-North-Up (ENU) frame in m/s
 
-  # Color used to visualize the location
   color @9 :Color;
+  # Color used to visualize the location
 
-  # Additional user-provided metadata associated with the location fix. Keys must be unique.
   metadata @10 :List(KeyValuePair);
+  # Additional user-provided metadata associated with the location fix. Keys must be unique.
 }

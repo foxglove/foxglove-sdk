@@ -7,11 +7,13 @@ $Cxx.namespace("foxglove::capnproto");
 
 using Timestamp = import "Timestamp.capnp".Timestamp;
 
-# A single block of an audio bitstream
 struct RawAudio {
-  # Timestamp of the start of the audio block
-  timestamp @0 :Timestamp;
+  # A single block of an audio bitstream
 
+  timestamp @0 :Timestamp;
+  # Timestamp of the start of the audio block
+
+  data @1 :Data;
   # Raw audio data without WAV, container, or RTP headers. Samples must be interleaved. Multibyte samples must be little-endian.
   #
   # For each `format` value, the `data` field contains audio sample data serialized as follows:
@@ -25,14 +27,13 @@ struct RawAudio {
   # - `g711-ulaw`:
   #   - Each byte is one G.711 mu-law encoded sample.
   #   - The byte length must be divisible by `number_of_channels` so the block contains complete sample frames.
-  data @1 :Data;
 
-  # Format of the audio data. See the `data` field description for supported values. Consumers may support a subset of these formats.
   format @2 :Text;
+  # Format of the audio data. See the `data` field description for supported values. Consumers may support a subset of these formats.
 
-  # Sample rate in Hz. This must be greater than zero.
   sampleRate @3 :UInt32;
+  # Sample rate in Hz. This must be greater than zero.
 
-  # Number of channels in the audio block. This must be greater than zero.
   numberOfChannels @4 :UInt32;
+  # Number of channels in the audio block. This must be greater than zero.
 }
