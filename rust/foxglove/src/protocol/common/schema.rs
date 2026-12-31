@@ -33,18 +33,30 @@ pub enum DecodeError {
 
 /// Returns true if a schema is required for this message encoding.
 pub(crate) fn is_schema_required(message_encoding: &str) -> bool {
-    message_encoding == "flatbuffer"
-        || message_encoding == "protobuf"
-        || message_encoding == "ros1"
-        || message_encoding == "cdr"
+    matches!(
+        message_encoding,
+        "capnproto" | "flatbuffer" | "protobuf" | "ros1" | "cdr"
+    )
 }
 
-/// Returns true if the given `schema_encoding` is one of the types that is known to require binary
-/// schema data (i.e. `protobuf` and `flatbuffer`). These require base64-encoding/decoding to be
-/// sent via JSON messages on the WebSocket connection.
+/// Returns true if the schema uses binary data and must be base64-encoded in WebSocket JSON.
 pub(crate) fn is_known_binary_schema_encoding(schema_encoding: impl AsRef<str>) -> bool {
-    let schema_encoding = schema_encoding.as_ref();
-    schema_encoding == "protobuf" || schema_encoding == "flatbuffer"
+    matches!(
+        schema_encoding.as_ref(),
+        "capnproto" | "flatbuffer" | "protobuf"
+    )
+}
+
+/// Encodes a channel schema for transport, checking the Cap'n Proto encoding pair.
+pub(crate) fn encode_channel_schema_data<'a>(
+    message_encoding: &str,
+    schema_encoding: &str,
+    data: Cow<'a, [u8]>,
+) -> Result<Cow<'a, str>, EncodeError> {
+    if message_encoding == "capnproto" && schema_encoding != "capnproto" {
+        return Err(EncodeError::MissingSchema);
+    }
+    encode_schema_data(schema_encoding, data)
 }
 
 /// Encodes schema data, based on the schema encoding.

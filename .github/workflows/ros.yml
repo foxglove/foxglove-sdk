@@ -58,6 +58,8 @@ jobs:
     needs: [changes, build-cpp-dist]
     if: needs.changes.outputs.should_run == 'true'
     runs-on: ubuntu-latest
+    # Rolling tracks unreleased ROS packages; failures are advisory.
+    continue-on-error: ${{ matrix.ros_distribution == 'rolling' }}
     strategy:
       fail-fast: false
       matrix:

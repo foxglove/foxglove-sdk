@@ -1,5 +1,5 @@
 /// This file is the source of truth for all generated Foxglove schemas.
-/// It is used to generate the JSON schema, FlatBuffer, Protobuf,and TypeScript definitions.
+/// It is used to generate JSON Schema, Cap'n Proto, FlatBuffer, Protobuf, and TypeScript definitions.
 ///
 /// Edit this file and run `make generate` to regenerate all the various schema files.
 
