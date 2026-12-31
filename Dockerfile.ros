@@ -25,7 +25,11 @@ RUN if [ "$USE_ROS_TESTING" = "true" ]; then \
 # That ensures that we have the latest versions of the
 # ROS packages in the underlay and for what is installed
 # by rosdep.
-RUN apt-get update && apt-get -y dist-upgrade && \
+#
+# --force-overwrite: rolling's tf2-kdl-py 0.48.0 now ships a file that tf2-kdl 0.46.5 in the base image
+# owns, without declaring Replaces, so dpkg refuses to unpack it. Remove the option once
+# ros:rolling-ros-base includes tf2-kdl 0.48.0.
+RUN apt-get update && apt-get -y -o Dpkg::Options::="--force-overwrite" dist-upgrade && \
     apt-get install -y python3-bloom fakeroot dpkg-dev debhelper
 
 # Authenticate to GitHub using $GITHUB_TOKEN from the env. Used
