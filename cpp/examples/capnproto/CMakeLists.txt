@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(capnp_example LANGUAGES CXX)
+project(capnp_example LANGUAGES C CXX)
 
 find_package(CapnProto CONFIG REQUIRED)
 find_package(foxglove-sdk CONFIG REQUIRED)
