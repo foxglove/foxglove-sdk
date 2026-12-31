@@ -4,7 +4,7 @@
 # includes to include paths.
 
 cmake_minimum_required(VERSION 3.22)
-project(foxglove-sdk VERSION 0.26.0)
+project(foxglove-sdk VERSION 0.35.0)
 
 # Enable ccache if available
 find_program(CCACHE_PROGRAM ccache)
@@ -61,7 +61,7 @@ set(LWS_WITHOUT_TEST_PING ON CACHE BOOL "" FORCE)
 set(LWS_WITHOUT_TEST_CLIENT ON CACHE BOOL "" FORCE)
 find_or_fetch(libwebsockets
   GIT_REPOSITORY https://github.com/warmcat/libwebsockets.git
-  GIT_TAG v4.3.3
+  GIT_TAG v4.5.8
   # Ubuntu packages the config file as LibwebsocketsConfig.cmake (capital L),
   # which doesn't match find_package(libwebsockets) on case-sensitive filesystems.
   ALT_NAME Libwebsockets
@@ -96,7 +96,7 @@ if(FOXGLOVE_BUILD_EXAMPLES)
 
   find_or_fetch(mcap
     GIT_REPOSITORY https://github.com/foxglove/mcap.git
-    GIT_TAG releases/cpp/v2.1.2
+    GIT_TAG releases/cpp/v2.2.0
   )
 
   set(LZ4_BUILD_CLI OFF CACHE BOOL "" FORCE)
@@ -328,6 +328,7 @@ set(foxglove_test_srcs
     "foxglove/tests/test_mcap.cpp"
     "foxglove/tests/test_messages.cpp"
     "foxglove/tests/test_parameter.cpp"
+    "foxglove/tests/test_remote_data_loader_backend.cpp"
     "foxglove/tests/test_system_info.cpp"
     "foxglove/tests/test_websocket.cpp"
 )
@@ -336,7 +337,7 @@ set_property(TARGET tests PROPERTY CXX_STANDARD 17)
 set_property(TARGET tests PROPERTY CXX_STANDARD_REQUIRED True)
 target_compile_options(tests PUBLIC ${SANITIZER_COMPILE_OPTIONS})
 target_link_options(tests PUBLIC ${SANITIZER_LINK_OPTIONS})
-target_link_libraries(tests PRIVATE foxglove_cpp_shared Catch2::Catch2WithMain nlohmann_json::nlohmann_json websockets)
+target_link_libraries(tests PRIVATE foxglove_cpp_shared Catch2::Catch2WithMain nlohmann_json::nlohmann_json websockets base64)
 # Suppress warnings from third-party headers by treating them as system includes.
 # SYSTEM on FetchContent_Declare requires CMake 3.25+, so we add system includes manually.
 get_target_property(LWS_INCLUDE_DIRS websockets INTERFACE_INCLUDE_DIRECTORIES)

@@ -9,7 +9,7 @@ if(POLICY CMP0024)
   set(CMAKE_POLICY_DEFAULT_CMP0024 NEW)
 endif()
 
-project(foxglove_bridge LANGUAGES CXX VERSION 3.4.3)
+project(foxglove_bridge LANGUAGES CXX VERSION 3.7.1)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -89,25 +89,31 @@ endif()
 # to point at a `make build-cpp-dist`-produced `cpp/dist` tree — the
 # ros/Makefile's FOXGLOVE_CPP_SDK_DIR variable does this for you (see
 # ros/README.md).
-set(FOXGLOVE_SDK_VERSION "0.26.0")
-
-if (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR STREQUAL "aarch64")
-  set(FOXGLOVE_SDK_PLATFORM "aarch64-unknown-linux-gnu")
-  set(FOXGLOVE_SDK_SHA "0710f2ec5abc3954acf6203b93a96768dccd19d742af9b78fcd8fbbba5f6225a")
-elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR STREQUAL "x86_64")
-  set(FOXGLOVE_SDK_PLATFORM "x86_64-unknown-linux-gnu")
-  set(FOXGLOVE_SDK_SHA "8fb03b061127788ad708918d186d74d4fdb58718b11cff97c9d605513ab57cc6")
-else()
-  message(FATAL_ERROR "Unsupported platform/architecture combination: ${CMAKE_SYSTEM_PROCESSOR}-${CMAKE_SYSTEM_NAME}")
-endif()
-set(FOXGLOVE_SDK_URL "https://github.com/foxglove/foxglove-sdk/releases/download/sdk%2Fv${FOXGLOVE_SDK_VERSION}/foxglove-v${FOXGLOVE_SDK_VERSION}-cpp-${FOXGLOVE_SDK_PLATFORM}.zip")
+set(FOXGLOVE_SDK_VERSION "0.33.0")
 
 include(FetchContent)
-FetchContent_Declare(
-  foxglove_sdk
-  URL ${FOXGLOVE_SDK_URL}
-  URL_HASH SHA256=${FOXGLOVE_SDK_SHA}
-)
+if (FETCHCONTENT_SOURCE_DIR_FOXGLOVE_SDK)
+  # A locally built SDK dist is used as is: nothing is downloaded, so no released
+  # archive is needed for this platform.
+  FetchContent_Declare(foxglove_sdk SOURCE_DIR "${FETCHCONTENT_SOURCE_DIR_FOXGLOVE_SDK}")
+else()
+  if (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR STREQUAL "aarch64")
+    set(FOXGLOVE_SDK_PLATFORM "aarch64-unknown-linux-gnu")
+    set(FOXGLOVE_SDK_SHA "b449b7e816887f7ff9b84ec52eaa3798b245b936a21713adf456b6a820196b02")
+  elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR STREQUAL "x86_64")
+    set(FOXGLOVE_SDK_PLATFORM "x86_64-unknown-linux-gnu")
+    set(FOXGLOVE_SDK_SHA "53ef1ff3be879a863aaf41f887ad777bb26328294bd72e2bf8334d4458d46ad4")
+  else()
+    message(FATAL_ERROR "No released Foxglove SDK for ${CMAKE_SYSTEM_PROCESSOR}-${CMAKE_SYSTEM_NAME}. Build the SDK dist from source and set FETCHCONTENT_SOURCE_DIR_FOXGLOVE_SDK (see ros/README.md).")
+  endif()
+  set(FOXGLOVE_SDK_URL "https://github.com/foxglove/foxglove-sdk/releases/download/sdk%2Fv${FOXGLOVE_SDK_VERSION}/foxglove-v${FOXGLOVE_SDK_VERSION}-cpp-${FOXGLOVE_SDK_PLATFORM}.zip")
+
+  FetchContent_Declare(
+    foxglove_sdk
+    URL ${FOXGLOVE_SDK_URL}
+    URL_HASH SHA256=${FOXGLOVE_SDK_SHA}
+  )
+endif()
 FetchContent_MakeAvailable(foxglove_sdk)
 
 # The dist's CMake package config defines IMPORTED targets for the prebuilt C libraries
@@ -249,14 +255,15 @@ if(BUILD_TESTING)
   target_link_libraries(utils_test foxglove_bridge_component)
   enable_strict_compiler_warnings(utils_test)
 
+  ament_add_gtest(cdr_serializer_test tests/cdr_serializer_test.cpp)
+  target_link_libraries(cdr_serializer_test foxglove_bridge_component)
+  enable_strict_compiler_warnings(cdr_serializer_test)
+
   ament_add_gtest(message_definition_cache_test tests/message_definition_cache_test.cpp)
   target_link_libraries(message_definition_cache_test foxglove_bridge_component)
   enable_strict_compiler_warnings(message_definition_cache_test)
 endif()
 
-install(FILES include/foxglove_bridge/ros2_foxglove_bridge.hpp
-  DESTINATION include/${PROJECT_NAME}/
-)
 install(TARGETS foxglove_bridge_component
   ARCHIVE DESTINATION lib
   LIBRARY DESTINATION lib
@@ -275,8 +282,4 @@ install(TARGETS foxglove_bridge
 install(DIRECTORY launch
   DESTINATION share/${PROJECT_NAME}/
 )
-install(FILES include/foxglove_bridge/utils.hpp
-  DESTINATION include/${PROJECT_NAME}/
-)
-ament_export_libraries(foxglove_bridge_component)
 ament_package()

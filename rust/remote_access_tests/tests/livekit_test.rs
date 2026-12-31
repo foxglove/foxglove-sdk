@@ -96,6 +96,160 @@ async fn livekit_viewer_receives_channel_advertisement() -> Result<()> {
     Ok(())
 }
 
+/// A viewer at protocol version 2.3.0 receives deduplicated advertisements, and the schema
+/// table built for the initial advertisement is the one later advertisements reuse.
+#[traced_test]
+#[ignore]
+#[tokio::test]
+#[serial(livekit)]
+async fn livekit_viewer_2_3_deduplicates_schemas_across_advertisements() -> Result<()> {
+    let ctx = foxglove::Context::new();
+
+    let schema_a = Schema::new("schema-a", "jsonschema", br#"{"type":"object"}"#);
+    let _first = ctx
+        .channel_builder("/first")
+        .message_encoding("json")
+        .schema(schema_a.clone())
+        .build_raw()
+        .context("create first channel")?;
+
+    let gw = TestGateway::start(&ctx).await?;
+    let mut viewer =
+        ViewerConnection::connect_with_protocol_version(&gw.room_name, "viewer-1", "2.3.0").await?;
+
+    let _server_info = viewer.expect_server_info().await?;
+    let initial = viewer.expect_advertise_schema_table().await?;
+    assert_eq!(
+        initial.schemas.len(),
+        1,
+        "initial advertisement defines the schema"
+    );
+    assert_eq!(initial.schemas[0].id, 1);
+    assert_eq!(initial.schemas[0].name, "schema-a");
+    assert_eq!(initial.schemas[0].encoding, "jsonschema");
+    assert_eq!(initial.schemas[0].data, r#"{"type":"object"}"#);
+    assert_eq!(initial.channels.len(), 1);
+    assert_eq!(initial.channels[0].topic, "/first");
+    assert_eq!(initial.channels[0].schema_id, Some(1));
+
+    let _second = ctx
+        .channel_builder("/second")
+        .message_encoding("json")
+        .schema(Schema::new("schema-b", "jsonschema", b"{}"))
+        .build_raw()
+        .context("create second channel")?;
+    let added = viewer.expect_advertise_schema_table().await?;
+    assert_eq!(added.schemas.len(), 1);
+    assert_eq!(added.schemas[0].id, 2);
+    assert_eq!(added.schemas[0].name, "schema-b");
+    assert_eq!(added.channels.len(), 1);
+    assert_eq!(added.channels[0].topic, "/second");
+    assert_eq!(added.channels[0].schema_id, Some(2));
+
+    let _third = ctx
+        .channel_builder("/third")
+        .message_encoding("json")
+        .schema(schema_a)
+        .build_raw()
+        .context("create channel reusing schema-a")?;
+    let reused = viewer.expect_advertise_schema_table().await?;
+    assert!(
+        reused.schemas.is_empty(),
+        "a schema defined in the initial advertisement is not sent again"
+    );
+    assert_eq!(reused.channels.len(), 1);
+    assert_eq!(reused.channels[0].topic, "/third");
+    assert_eq!(reused.channels[0].schema_id, Some(1));
+
+    viewer.close().await?;
+    gw.stop().await?;
+    Ok(())
+}
+
+/// A participant reset opens a new control stream with a fresh schema table. The session id stays
+/// the same, `serverInfo` is the first message, and schema ids start at 1 again.
+#[traced_test]
+#[ignore]
+#[tokio::test]
+#[serial(livekit)]
+async fn livekit_viewer_2_3_resets_schema_ids_on_new_control_stream() -> Result<()> {
+    let ctx = foxglove::Context::new();
+    let schema_a = Schema::new("schema-a", "jsonschema", br#"{"type":"object"}"#);
+    let schema_b = Schema::new("schema-b", "jsonschema", b"{}");
+    let _first = ctx
+        .channel_builder("/first")
+        .message_encoding("json")
+        .schema(schema_a)
+        .build_raw()
+        .context("create first channel")?;
+
+    // Two queued messages (serverInfo and the initial advertise) fit. A later burst that exceeds
+    // the backlog asks the gateway to reset the participant.
+    let gw = TestGateway::start_with_options(
+        &ctx,
+        TestGatewayOptions {
+            message_backlog_size: Some(2),
+            ..Default::default()
+        },
+    )
+    .await?;
+    let mut viewer =
+        ViewerConnection::connect_with_protocol_version(&gw.room_name, "viewer-1", "2.3.0").await?;
+
+    let server_info = viewer.expect_server_info().await?;
+    let session_id = server_info.session_id.clone();
+    assert!(session_id.is_some(), "session_id should be present");
+    let initial = viewer.expect_advertise_schema_table().await?;
+    assert_eq!(initial.schemas.len(), 1);
+    assert_eq!(initial.schemas[0].id, 1);
+    assert_eq!(initial.schemas[0].name, "schema-a");
+
+    // Advance the table past id 1 so a reset that reused it would not define schema-a again.
+    let _second = ctx
+        .channel_builder("/second")
+        .message_encoding("json")
+        .schema(schema_b)
+        .build_raw()
+        .context("create second channel")?;
+    let added = viewer.expect_advertise_schema_table().await?;
+    assert_eq!(added.schemas.len(), 1);
+    assert_eq!(added.schemas[0].id, 2);
+    assert_eq!(added.schemas[0].name, "schema-b");
+
+    // Queue more control messages than the backlog without yielding, so the flush task cannot
+    // drain them. The message that does not fit requests a participant reset.
+    for index in 0..3 {
+        ctx.channel_builder(format!("/overflow-{index}"))
+            .message_encoding("json")
+            .build_raw()
+            .context("create overflow channel")?;
+    }
+
+    viewer.accept_next_control_stream().await?;
+    let restarted = viewer.expect_server_info().await?;
+    assert_eq!(
+        restarted.session_id, session_id,
+        "a reset keeps the session id and opens a new control stream"
+    );
+    let again = viewer.expect_advertise_schema_table().await?;
+    let mut schema_ids: Vec<_> = again.schemas.iter().map(|schema| schema.id).collect();
+    schema_ids.sort_unstable();
+    assert_eq!(
+        schema_ids,
+        vec![1, 2],
+        "schema ids start at 1 on the new stream"
+    );
+    assert!(
+        again.schemas.iter().any(|schema| schema.name == "schema-a"),
+        "schema-a is defined again; the previous stream's table was not reused"
+    );
+    assert!(again.schemas.iter().any(|schema| schema.name == "schema-b"));
+
+    viewer.close().await?;
+    gw.stop().await?;
+    Ok(())
+}
+
 /// Test the full subscribe-and-receive-data flow: after subscribing to a channel
 /// the viewer receives multiple sequential MessageData frames on the same
 /// per-channel byte stream.
@@ -2820,6 +2974,415 @@ async fn livekit_qos_classifier_per_channel() -> Result<()> {
     assert_eq!(msg.channel_id, lossy_id);
     assert_eq!(msg.data.as_ref(), b"lossy-msg");
     info!("lossy channel delivered via data track");
+
+    viewer.close().await?;
+    gw.stop().await?;
+    Ok(())
+}
+
+/// Builds an encoded `foxglove.PointCloud` with float32 x/y/z fields.
+fn encoded_point_cloud() -> Vec<u8> {
+    use foxglove::messages::{PackedElementField, PointCloud, packed_element_field::NumericType};
+
+    let field = |name: &str, offset: u32| PackedElementField {
+        name: name.to_string(),
+        offset,
+        r#type: NumericType::Float32 as i32,
+    };
+    let positions: [[f32; 3]; 2] = [[1.0, 2.0, 3.0], [-4.0, 5.5, -6.25]];
+    let mut data = Vec::new();
+    for pos in &positions {
+        for c in pos {
+            data.extend_from_slice(&c.to_le_bytes());
+        }
+    }
+    let cloud = PointCloud {
+        timestamp: None,
+        frame_id: "lidar".to_string(),
+        pose: None,
+        point_stride: 12,
+        fields: vec![field("x", 0), field("y", 4), field("z", 8)],
+        data: data.into(),
+    };
+    let mut buf = Vec::new();
+    Encode::encode(&cloud, &mut buf).expect("encode PointCloud");
+    buf
+}
+
+/// An encoded `foxglove.PointCloud` (frame_id "f64-cloud") with float32 xyz positions
+/// plus a float64 `stamp` field.
+fn encoded_float64_point_cloud() -> Vec<u8> {
+    use foxglove::messages::{PackedElementField, PointCloud, packed_element_field::NumericType};
+
+    let field = |name: &str, offset: u32, t: NumericType| PackedElementField {
+        name: name.to_string(),
+        offset,
+        r#type: t as i32,
+    };
+    let mut data = Vec::new();
+    for i in 0..16 {
+        for v in [i as f32, i as f32 * 2.0, 1.5f32] {
+            data.extend_from_slice(&v.to_le_bytes());
+        }
+        data.extend_from_slice(&(i as f64 * 0.001).to_le_bytes());
+    }
+    let cloud = PointCloud {
+        timestamp: None,
+        frame_id: "f64-cloud".to_string(),
+        pose: None,
+        point_stride: 20,
+        fields: vec![
+            field("x", 0, NumericType::Float32),
+            field("y", 4, NumericType::Float32),
+            field("z", 8, NumericType::Float32),
+            field("stamp", 12, NumericType::Float64),
+        ],
+        data: data.into(),
+    };
+    let mut buf = Vec::new();
+    Encode::encode(&cloud, &mut buf).expect("encode PointCloud");
+    buf
+}
+
+/// Test that point-cloud compression is enabled by default: a `foxglove.PointCloud` channel
+/// is advertised with the `foxglove.CompressedPointCloud` schema, while other channels are
+/// unchanged.
+#[traced_test]
+#[ignore]
+#[tokio::test]
+#[serial(livekit)]
+async fn livekit_point_cloud_compression_rewrites_advertised_schema() -> Result<()> {
+    let ctx = foxglove::Context::new();
+    let cloud_channel = ctx
+        .channel_builder("/cloud")
+        .message_encoding("protobuf")
+        .schema(<foxglove::messages::PointCloud as Encode>::get_schema().unwrap())
+        .build_raw()
+        .context("create point cloud channel")?;
+    let json_channel = ctx
+        .channel_builder("/data")
+        .message_encoding("json")
+        .build_raw()
+        .context("create json channel")?;
+
+    // Compression is on by default; no explicit configuration.
+    let gw = TestGateway::start(&ctx).await?;
+    let mut viewer = ViewerConnection::connect(&gw.room_name, "viewer-1").await?;
+
+    let _server_info = viewer.expect_server_info().await?;
+    let advertise = viewer.expect_advertise().await?;
+
+    assert_eq!(advertise.channels.len(), 2);
+    for ch in &advertise.channels {
+        if ch.id == u64::from(cloud_channel.id()) {
+            assert_eq!(ch.schema_name, "foxglove.CompressedPointCloud");
+            assert_eq!(ch.encoding, "protobuf");
+            assert_eq!(ch.schema_encoding.as_deref(), Some("protobuf"));
+        } else {
+            assert_eq!(ch.id, u64::from(json_channel.id()));
+            assert_eq!(ch.schema_name, "");
+        }
+    }
+    info!("compressed point cloud schema advertisement validated");
+
+    viewer.close().await?;
+    gw.stop().await?;
+    Ok(())
+}
+
+/// Test that a compression policy returning `None` opts out of the default: the channel
+/// is advertised with the raw `foxglove.PointCloud` schema.
+#[traced_test]
+#[ignore]
+#[tokio::test]
+#[serial(livekit)]
+async fn livekit_point_cloud_compression_opt_out() -> Result<()> {
+    let ctx = foxglove::Context::new();
+    let cloud_channel = ctx
+        .channel_builder("/cloud")
+        .message_encoding("protobuf")
+        .schema(<foxglove::messages::PointCloud as Encode>::get_schema().unwrap())
+        .build_raw()
+        .context("create point cloud channel")?;
+
+    let gw = TestGateway::start_with_options(
+        &ctx,
+        TestGatewayOptions {
+            point_cloud_compression: Some(None),
+            ..Default::default()
+        },
+    )
+    .await?;
+    let mut viewer = ViewerConnection::connect(&gw.room_name, "viewer-1").await?;
+
+    let _server_info = viewer.expect_server_info().await?;
+    let advertise = viewer.expect_advertise().await?;
+
+    assert_eq!(advertise.channels.len(), 1);
+    let ch = &advertise.channels[0];
+    assert_eq!(ch.id, u64::from(cloud_channel.id()));
+    assert_eq!(ch.schema_name, "foxglove.PointCloud");
+    info!("compression opt-out validated");
+
+    viewer.close().await?;
+    gw.stop().await?;
+    Ok(())
+}
+
+/// Test that by default (compression enabled), logged `foxglove.PointCloud` messages are
+/// delivered as Draco-compressed `foxglove.CompressedPointCloud` messages.
+#[traced_test]
+#[ignore]
+#[tokio::test]
+#[serial(livekit)]
+async fn livekit_point_cloud_compression_transcodes_messages() -> Result<()> {
+    let ctx = foxglove::Context::new();
+    let cloud_channel = ctx
+        .channel_builder("/cloud")
+        .message_encoding("protobuf")
+        .schema(<foxglove::messages::PointCloud as Encode>::get_schema().unwrap())
+        .build_raw()
+        .context("create point cloud channel")?;
+
+    // Compression is on by default; no explicit configuration.
+    let gw = TestGateway::start(&ctx).await?;
+    let mut viewer = ViewerConnection::connect(&gw.room_name, "viewer-1").await?;
+
+    let _server_info = viewer.expect_server_info().await?;
+    let advertise = viewer.expect_advertise().await?;
+    let channel_id = advertise.channels[0].id;
+
+    // Point-cloud channels default to lossy QoS, so the transcoded message arrives on the
+    // channel's data track. Wait for the track reader to be ready before logging, since
+    // messages sent before the reader subscribes are dropped.
+    viewer
+        .subscribe_and_wait(&[channel_id], &cloud_channel)
+        .await?;
+    viewer.ensure_device_data_track(channel_id).await?;
+
+    let encoded = encoded_point_cloud();
+    cloud_channel.log(&encoded);
+
+    let msg = viewer
+        .expect_new_data_track_and_message_data(channel_id)
+        .await?;
+    assert_eq!(msg.channel_id, channel_id);
+
+    let compressed =
+        <foxglove::messages::CompressedPointCloud as foxglove::Decode>::decode(msg.data.as_ref())
+            .context("decode CompressedPointCloud")?;
+    assert_eq!(compressed.format, "draco");
+    assert_eq!(compressed.frame_id, "lidar");
+    assert!(!compressed.data.is_empty());
+    // The raw PointCloud message must not have been forwarded as-is.
+    assert_ne!(msg.data.as_ref(), encoded.as_slice());
+    info!("draco-compressed point cloud delivered");
+
+    // A cloud with a float64 field is narrowed to float32 and delivered, not rejected:
+    // the default kd-tree encoder cannot encode float64, so the conditioning pass
+    // converts it before encoding.
+    cloud_channel.log(&encoded_float64_point_cloud());
+    let msg = viewer
+        .expect_new_data_track_and_message_data(channel_id)
+        .await?;
+    let compressed =
+        <foxglove::messages::CompressedPointCloud as foxglove::Decode>::decode(msg.data.as_ref())
+            .context("decode narrowed CompressedPointCloud")?;
+    assert_eq!(compressed.format, "draco");
+    assert_eq!(
+        compressed.frame_id, "f64-cloud",
+        "the float64 cloud must be narrowed and delivered"
+    );
+    info!("float64 cloud narrowed and delivered");
+
+    viewer.close().await?;
+    gw.stop().await?;
+    Ok(())
+}
+
+/// Test that a Reliable point-cloud channel skips compression: advertised with the raw
+/// `foxglove.PointCloud` schema and delivered unmodified on the control bytestream.
+#[traced_test]
+#[ignore]
+#[tokio::test]
+#[serial(livekit)]
+async fn livekit_reliable_point_cloud_skips_compression() -> Result<()> {
+    let ctx = foxglove::Context::new();
+    let cloud_channel = ctx
+        .channel_builder("/cloud")
+        .message_encoding("protobuf")
+        .schema(<foxglove::messages::PointCloud as Encode>::get_schema().unwrap())
+        .build_raw()
+        .context("create point cloud channel")?;
+
+    // Compression is on by default; Reliable QoS should auto-suppress it.
+    let gw = TestGateway::start_with_options(
+        &ctx,
+        TestGatewayOptions {
+            qos_classifier: Some(Box::new(|_| {
+                QosProfile::builder()
+                    .reliability(Reliability::Reliable)
+                    .build()
+            })),
+            ..Default::default()
+        },
+    )
+    .await?;
+    let mut viewer = ViewerConnection::connect(&gw.room_name, "viewer-1").await?;
+
+    let _server_info = viewer.expect_server_info().await?;
+    let advertise = viewer.expect_advertise().await?;
+    let ch = &advertise.channels[0];
+    let channel_id = ch.id;
+
+    assert_eq!(ch.id, u64::from(cloud_channel.id()));
+    assert_eq!(ch.schema_name, "foxglove.PointCloud");
+    assert_eq!(
+        ch.metadata.get("foxglove.reliable"),
+        Some(&"true".to_string()),
+        "reliable point cloud should keep Reliable metadata"
+    );
+
+    viewer
+        .subscribe_and_wait(&[channel_id], &cloud_channel)
+        .await?;
+
+    let encoded = encoded_point_cloud();
+    cloud_channel.log(&encoded);
+
+    let msg_data = viewer.expect_message_data().await?;
+    assert_eq!(msg_data.channel_id, channel_id);
+    assert_eq!(
+        msg_data.data.as_ref(),
+        encoded.as_slice(),
+        "raw PointCloud should be delivered unmodified on the control stream"
+    );
+    info!("reliable point cloud skips compression validated");
+
+    viewer.close().await?;
+    gw.stop().await?;
+    Ok(())
+}
+
+/// Test that a point cloud the encoder cannot compress fails transcoding: the message
+/// is dropped and a throttled warning naming the topic is surfaced to viewers, while
+/// subsequent compressible clouds on the channel still flow.
+///
+/// Uses a cloud with only an `x` field: the conditioning passes leave it untouched, and
+/// the encoder rejects it with `MissingPositionFields`. (float64 fields no longer reach
+/// this path — they are narrowed to float32 by the conditioning passes.)
+#[traced_test]
+#[ignore]
+#[tokio::test]
+#[serial(livekit)]
+async fn livekit_point_cloud_uncompressible_warns() -> Result<()> {
+    use foxglove::messages::{PackedElementField, PointCloud, packed_element_field::NumericType};
+
+    let ctx = foxglove::Context::new();
+    let cloud_channel = ctx
+        .channel_builder("/cloud")
+        .message_encoding("protobuf")
+        .schema(<PointCloud as Encode>::get_schema().unwrap())
+        .build_raw()
+        .context("create point cloud channel")?;
+
+    // Compression is on by default; a cloud with fewer than two of x/y/z cannot be
+    // encoded, so the message is rejected rather than delivered.
+    let gw = TestGateway::start(&ctx).await?;
+    let mut viewer = ViewerConnection::connect(&gw.room_name, "viewer-1").await?;
+
+    let _server_info = viewer.expect_server_info().await?;
+    let advertise = viewer.expect_advertise().await?;
+    let channel_id = advertise.channels[0].id;
+    viewer
+        .subscribe_and_wait(&[channel_id], &cloud_channel)
+        .await?;
+    viewer.ensure_device_data_track(channel_id).await?;
+
+    let mut data = Vec::new();
+    for i in 0..16 {
+        data.extend_from_slice(&(i as f32).to_le_bytes());
+    }
+    let cloud = PointCloud {
+        timestamp: None,
+        frame_id: "x-only-cloud".to_string(),
+        pose: None,
+        point_stride: 4,
+        fields: vec![PackedElementField {
+            name: "x".to_string(),
+            offset: 0,
+            r#type: NumericType::Float32 as i32,
+        }],
+        data: data.into(),
+    };
+    let mut encoded = Vec::new();
+    Encode::encode(&cloud, &mut encoded).context("encode PointCloud")?;
+    cloud_channel.log(&encoded);
+
+    // A warning status arrives on the control stream naming the failure.
+    let deadline = tokio::time::Instant::now() + EVENT_TIMEOUT;
+    let status = loop {
+        let msg = tokio::time::timeout_at(deadline, viewer.frame_reader.next_server_message())
+            .await
+            .context("timeout waiting for rejection warning status")?
+            .context("failed to read server message")?;
+        if let ServerMessage::Status(s) = msg {
+            break s;
+        }
+    };
+    assert_eq!(
+        status.level,
+        foxglove::protocol::v2::server::status::Level::Warning
+    );
+    assert!(
+        status.message.contains("position"),
+        "unexpected status message: {}",
+        status.message
+    );
+    // The warning is viewer-facing: it names the topic (not an internal channel id) and
+    // carries a stable id, so repeats replace the previous status instead of stacking.
+    assert!(
+        status.message.contains("/cloud"),
+        "status must name the topic: {}",
+        status.message
+    );
+    let status_id = status
+        .id
+        .clone()
+        .expect("compression warning must carry a stable id");
+
+    // The uncompressible cloud was dropped, not delivered: after logging a compressible
+    // cloud (frame_id "lidar"), the first frame on the data track is that cloud.
+    cloud_channel.log(&encoded_point_cloud());
+    let msg = viewer
+        .expect_new_data_track_and_message_data(channel_id)
+        .await?;
+    let compressed =
+        <foxglove::messages::CompressedPointCloud as foxglove::Decode>::decode(msg.data.as_ref())
+            .context("decode CompressedPointCloud")?;
+    assert_eq!(compressed.format, "draco");
+    assert_eq!(
+        compressed.frame_id, "lidar",
+        "the uncompressible cloud must not be delivered"
+    );
+
+    // The session clears the warning once failures stop (a sweeper quiet period too long
+    // for this test) or when the subscriber stops watching the channel. Unsubscribing
+    // clears this viewer's copy of the warning immediately.
+    viewer.send_unsubscribe(&[channel_id]).await?;
+    let deadline = tokio::time::Instant::now() + EVENT_TIMEOUT;
+    loop {
+        let msg = tokio::time::timeout_at(deadline, viewer.frame_reader.next_server_message())
+            .await
+            .context("timeout waiting for the warning to be removed")?
+            .context("failed to read server message")?;
+        if let ServerMessage::RemoveStatus(remove) = msg
+            && remove.status_ids.contains(&status_id)
+        {
+            break;
+        }
+    }
+    info!("uncompressible cloud warning validated");
 
     viewer.close().await?;
     gw.stop().await?;

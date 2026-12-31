@@ -2,6 +2,46 @@
 Changelog for package foxglove_bridge
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+3.7.1 (2026-12-15)
+------------------
+* Fix errors being logged when a client subscribes to or unsubscribes from the system info channel
+* The launch file now defaults ``max_qos_depth`` to 25, matching the node's default and the README
+* Update Foxglove SDK version to 0.33.0
+
+3.7.0 (2026-12-01)
+------------------
+* Enforce ``client_topic_whitelist``; client advertisements for topics outside it are rejected with an error status. The parameter was previously ignored, so configurations with a restrictive whitelist now reject client publishing on other topics
+* Send each schema once per connection to WebSocket and remote access clients that support it
+* Allow building against a source-built SDK on platforms without a released SDK archive
+* Update Foxglove SDK version to 0.32.0
+
+3.6.3 (2026-10-21)
+------------------
+* Remote access no longer trusts compromised eMudhra certificate intermediates
+* Update Foxglove SDK version to 0.30.2
+
+3.6.2 (2026-10-16)
+------------------
+* Fix the bridge reporting its version as 3.6.0
+
+3.6.1 (2026-10-13)
+------------------
+* Remote access sessions now recover after a network drop instead of staying stuck until the process restarts
+* Fix a remote access crash on the first ICE candidate, resource leaks across repeated reconnects, and lost messages on reliable data channels after a resume
+* Update Foxglove SDK version to 0.29.2
+
+3.6.0 (2026-09-28)
+------------------
+* Add ``point_cloud_compression_method`` parameter to select the encoding method for remote access point cloud compression
+* Fix an issue where the remote access gateway could stay connected to a room indefinitely after the last viewer disconnected
+* Update Foxglove SDK version to 0.28.0
+
+3.5.0 (2026-08-25)
+------------------
+* Transparently compress point cloud topics using draco when using remote access, with an opt-out facility
+* Terminate strings for CDR serialization
+* Update Foxglove SDK version to 0.27.0
+
 3.4.3 (2026-07-22)
 ------------------
 * Add support for ROS 2 service introspection event schemas

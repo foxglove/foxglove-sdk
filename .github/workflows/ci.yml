@@ -17,6 +17,8 @@ jobs:
       - name: Install common dependencies
         uses: ./.github/actions/common-deps
 
+      - uses: ./.github/actions/setup-clang
+
       - uses: arduino/setup-protoc@v3
         with:
           repo-token: ${{ secrets.GITHUB_TOKEN }}
@@ -43,6 +45,12 @@ jobs:
             echo "Checking $package"
             cargo check -p "$package"
           done
+
+      - name: Build the standalone Rust Cap'n Proto example
+        run: |
+          bash "$GITHUB_WORKSPACE/.github/scripts/apt-retry.sh" --no-install-recommends capnproto libcapnp-dev
+          cargo build --locked --manifest-path rust/examples/capnproto/Cargo.toml
+
       # Validate that we can build without default features.
       - run: cargo build -p foxglove --no-default-features
       # Validate that the ring-only crypto backend path compiles.
@@ -54,6 +62,10 @@ jobs:
         timeout-minutes: 5
       - run: cargo test -p foxglove_c --features full
       - run: cargo test -p foxglove_data_loader
+      # The data loader ships as WASM and builds against the workspace foxglove crate, so a
+      # change to rust/foxglove can break its WASM build without affecting the host build.
+      - run: rustup target add wasm32-unknown-unknown
+      - run: cargo build -p foxglove_data_loader --target wasm32-unknown-unknown
       - run: cargo test -p foxglove_derive
       - run: cargo test -p foxglove-sdk-python --features remote-access
 
@@ -64,6 +76,8 @@ jobs:
 
       - name: Install common dependencies
         uses: ./.github/actions/common-deps
+
+      - uses: ./.github/actions/setup-clang
 
       - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
@@ -78,6 +92,8 @@ jobs:
 
       - name: Install common dependencies
         uses: ./.github/actions/common-deps
+
+      - uses: ./.github/actions/setup-clang
 
       - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
@@ -144,6 +160,14 @@ jobs:
             echo "Expected version '$expected_version' but got '$version'"
             exit 1
           fi
+      - run: corepack enable
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: yarn
+      - run: yarn install --immutable
+      - name: Check loader release compatibility
+        run: yarn run ts-node scripts/checkDataLoaderRelease.ts
       - name: Publish foxglove_data_loader
         run: cargo publish --package foxglove_data_loader
         env:
@@ -164,16 +188,16 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           cache: yarn
           registry-url: https://registry.npmjs.org
 
       - name: Install Flatbuffer compiler
         run: |
-          curl -LO https://github.com/google/flatbuffers/releases/download/v23.1.21/Linux.flatc.binary.clang++-12.zip
-          echo "359dbbf56153cc1b022170a228adfde4199f67dc  Linux.flatc.binary.clang++-12.zip" | shasum -a 1 -c
-          unzip Linux.flatc.binary.clang++-12.zip
-          rm Linux.flatc.binary.clang++-12.zip
+          curl -LO https://github.com/google/flatbuffers/releases/download/v25.12.19/Linux.flatc.binary.clang++-18.zip
+          echo "e19243c6824e798dbc4c8b9e426240391ea928f9  Linux.flatc.binary.clang++-18.zip" | shasum -a 1 -c
+          unzip Linux.flatc.binary.clang++-18.zip
+          rm Linux.flatc.binary.clang++-18.zip
           sudo mv flatc /usr/local/bin
 
       - uses: arduino/setup-protoc@v3
@@ -197,7 +221,14 @@ jobs:
         with:
           python-version: "3.10"
 
-      - uses: astral-sh/setup-uv@v7
+      - uses: astral-sh/setup-uv@v10.4.0
+
+      # `yarn generate` runs clang-format over the generated C++, so explicitly
+      # install the same clang version as the C/C++ lint job.
+      - uses: ./.github/actions/setup-clang
+
+      - name: Install clang-format
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/apt-retry.sh" --no-install-recommends clang-format-21
 
       - name: Ensure generated files are up to date
         run: |
@@ -225,6 +256,11 @@ jobs:
 
       - name: Validate protobuf definitions
         run: protoc --proto_path=schemas/proto schemas/proto/**/*.proto --descriptor_set_out=/dev/null
+
+      - name: Validate Cap'n Proto definitions
+        run: |
+          bash "$GITHUB_WORKSPACE/.github/scripts/apt-retry.sh" --no-install-recommends capnproto libcapnp-dev
+          capnp compile --src-prefix=schemas/capnp -o- schemas/capnp/foxglove/*.capnp > /dev/null
 
       - run: yarn workspace @foxglove/schemas pack
       - name: Publish @foxglove/schemas to NPM

@@ -411,11 +411,11 @@ export const CompressedAudio = {
     "data": {
       "type": "string",
       "contentEncoding": "base64",
-      "description": "Compressed audio data. Packet duration is determined by the codec during encoding. Messages should generally contain approximately 20 ms of audio.\n\n- `opus`\n  - Each message must contain a complete raw Opus packet, without Ogg, WebM, or other container framing, as described in [RFC 6716 section 3](https://datatracker.ietf.org/doc/html/rfc6716#section-3).\n  - Each packet contains all information necessary for decoding, and may be decoded at any sample rate supported by Opus (8, 12, 16, 24, or 48 kHz).\n  - A single raw Opus packet represents mono or stereo audio; multichannel Opus requires multistream or container metadata and is not supported by this schema.\n- `mp4a.40.2`\n  - Each message must contain a complete MPEG-4 AAC-LC ADTS frame, including the ADTS header, as described in section 1.A.3.2 of ISO/IEC 14496-3:2019.\n  - The ADTS header supplies stream parameters such as sample rate and channel configuration."
+      "description": "Compressed audio data. Packet duration is determined by the codec during encoding. Messages should generally contain approximately 20 ms of audio.\n\nFor each `format` value, the `data` field contains compressed audio data serialized as follows:\n\n- `opus`:\n  - Each message must contain a complete raw Opus packet, without Ogg, WebM, or other container framing, as described in [RFC 6716 section 3](https://datatracker.ietf.org/doc/html/rfc6716#section-3).\n  - Each packet contains all information necessary for decoding, and may be decoded at any sample rate supported by Opus (8, 12, 16, 24, or 48 kHz).\n  - A single raw Opus packet represents mono or stereo audio; multichannel Opus requires multistream or container metadata and is not supported by this schema.\n- `mp4a.40.2`:\n  - Each message must contain a complete MPEG-4 AAC-LC ADTS frame, including the ADTS header, as described in section 1.A.3.2 of ISO/IEC 14496-3:2019.\n  - The ADTS header supplies stream parameters such as sample rate and channel configuration.\n- `g726-16`, `g726-24`, `g726-32`, and `g726-40`:\n  - Each message must contain raw G.726 codewords without WAV, RTP, or other container framing. Codewords may not span messages.\n  - Audio is mono at 8 kHz. The suffix specifies the bitrate in kbps and therefore the number of bits per sample: 2, 3, 4, or 5 respectively.\n  - Codewords are packed beginning with the least-significant bit, as described in [RFC 3551 section 4.5.4](https://www.rfc-editor.org/rfc/rfc3551.html#section-4.5.4).\n  - Codewords may cross octet boundaries. To keep every codeword within one message, the message length must be a multiple of 1, 3, 1, or 5 octets for `g726-16`, `g726-24`, `g726-32`, and `g726-40` respectively, holding 4, 8, 2, or 8 codewords.\n  - Messages form a continuous encoded stream and preserve G.726 predictor and quantizer state across message boundaries.\n- `aal2-g726-16`, `aal2-g726-24`, `aal2-g726-32`, and `aal2-g726-40`:\n  - These formats have the same requirements as the corresponding `g726-*` formats, except codewords use the opposite bit-packing order specified for AAL2."
     },
     "format": {
       "type": "string",
-      "description": "Audio format. Values supported by Foxglove are `opus` for raw Opus packets and `mp4a.40.2` for AAC-LC ADTS frames."
+      "description": "Format of the audio data. See the `data` field description for supported values. Consumers may support a subset of these formats."
     }
   },
   "required": [
@@ -1388,6 +1388,11 @@ export const Grid = {
                 "title": "FLOAT64",
                 "const": 8,
                 "description": "64-bit floating-point number"
+              },
+              {
+                "title": "FLOAT16",
+                "const": 9,
+                "description": "16-bit floating-point number (IEEE 754 half precision)"
               }
             ]
           }
@@ -1622,6 +1627,11 @@ export const VoxelGrid = {
                 "title": "FLOAT64",
                 "const": 8,
                 "description": "64-bit floating-point number"
+              },
+              {
+                "title": "FLOAT16",
+                "const": 9,
+                "description": "16-bit floating-point number (IEEE 754 half precision)"
               }
             ]
           }
@@ -6210,6 +6220,11 @@ export const PackedElementField = {
           "title": "FLOAT64",
           "const": 8,
           "description": "64-bit floating-point number"
+        },
+        {
+          "title": "FLOAT16",
+          "const": 9,
+          "description": "16-bit floating-point number (IEEE 754 half precision)"
         }
       ]
     }
@@ -6485,6 +6500,11 @@ export const PointCloud = {
                 "title": "FLOAT64",
                 "const": 8,
                 "description": "64-bit floating-point number"
+              },
+              {
+                "title": "FLOAT16",
+                "const": 9,
+                "description": "16-bit floating-point number (IEEE 754 half precision)"
               }
             ]
           }
@@ -7041,21 +7061,21 @@ export const RawAudio = {
     "data": {
       "type": "string",
       "contentEncoding": "base64",
-      "description": "Audio data. The samples in the data must be interleaved and little-endian"
+      "description": "Raw audio data without WAV, container, or RTP headers. Samples must be interleaved. Multibyte samples must be little-endian.\n\nFor each `format` value, the `data` field contains audio sample data serialized as follows:\n\n- `pcm-s16`:\n  - Each sample is a signed 16-bit PCM value.\n  - The byte length must be divisible by `2 * number_of_channels` so the block contains complete sample frames.\n- `g711-alaw`:\n  - Each byte is one G.711 A-law encoded sample.\n  - The byte length must be divisible by `number_of_channels` so the block contains complete sample frames.\n- `g711-ulaw`:\n  - Each byte is one G.711 mu-law encoded sample.\n  - The byte length must be divisible by `number_of_channels` so the block contains complete sample frames."
     },
     "format": {
       "type": "string",
-      "description": "Audio format. Only 'pcm-s16' is currently supported"
+      "description": "Format of the audio data. See the `data` field description for supported values. Consumers may support a subset of these formats."
     },
     "sample_rate": {
       "type": "integer",
       "minimum": 0,
-      "description": "Sample rate in Hz"
+      "description": "Sample rate in Hz. This must be greater than zero."
     },
     "number_of_channels": {
       "type": "integer",
       "minimum": 0,
-      "description": "Number of channels in the audio block"
+      "description": "Number of channels in the audio block. This must be greater than zero."
     }
   },
   "required": [
@@ -7137,16 +7157,16 @@ export const RobotDescription = {
   "properties": {
     "url": {
       "type": "string",
-      "description": "URL pointing to the robot description file. One of `url` or `data` should be non-empty. Relative resources referenced by the description, such as meshes, are resolved against this URL."
+      "description": "URL pointing to the robot description file. Exactly one of `url` or `data` must be non-empty. Relative resource paths in the description, such as mesh paths, are resolved against this URL."
     },
     "data": {
       "type": "string",
       "contentEncoding": "base64",
-      "description": "Embedded robot description. One of `url` or `data` should be non-empty. Because an embedded description has no location to resolve against, any resources it references, such as meshes, must use absolute URLs."
+      "description": "Embedded robot description. Exactly one of `url` or `data` must be non-empty. Embedded descriptions have no base URL. Use absolute URLs or resource URIs that the viewer can resolve independently."
     },
     "format": {
       "type": "string",
-      "description": "Robot description format.\n\nSupported values: `urdf` ([Unified Robot Description Format](https://wiki.ros.org/urdf/XML))."
+      "description": "Required format for both `url` and `data`. Use `urdf` ([Unified Robot Description Format](https://wiki.ros.org/urdf/XML)) for a UTF-8 URDF. An empty value is invalid. The format is never inferred from the URL."
     }
   },
   "required": [

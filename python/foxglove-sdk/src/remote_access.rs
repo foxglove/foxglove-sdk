@@ -12,8 +12,153 @@ use pyo3::types::PyBytes;
 use crate::PyContext;
 use crate::errors::PyFoxgloveError;
 use crate::logging::init_logging;
-use crate::remote_common::{PyConnectionGraph, PyParameter, PyService, PyStatusLevel};
+use crate::remote_common::{
+    CallbackAssetHandler, PyConnectionGraph, PyParameter, PyService, PyStatusLevel,
+};
 use crate::sink_channel_filter::{PyChannelDescriptor, PySinkChannelFilter};
+
+/// Draco point-cloud encoding method.
+///
+/// Quantization applies to positions and every float32 field under both methods, and
+/// integer fields are copied losslessly under both; the methods differ in point order and
+/// compression ratio.
+#[pyclass(
+    from_py_object,
+    name = "DracoMethod",
+    module = "foxglove.remote_access",
+    eq,
+    eq_int
+)]
+#[derive(Clone, PartialEq)]
+pub enum PyDracoMethod {
+    /// kd-tree encoding: the best compression ratios, but points are reordered. This is
+    /// the default.
+    KdTree,
+    /// Sequential encoding: preserves point order, at a lower compression ratio.
+    Sequential,
+}
+
+#[pymethods]
+impl PyDracoMethod {
+    #[getter]
+    fn name(&self) -> &'static str {
+        match self {
+            Self::KdTree => "KdTree",
+            Self::Sequential => "Sequential",
+        }
+    }
+
+    #[getter]
+    fn value(&self) -> i32 {
+        match self {
+            Self::KdTree => 0,
+            Self::Sequential => 1,
+        }
+    }
+}
+
+/// Options for Draco point-cloud encoding.
+///
+/// :param quantization_bits: Quantization bits for positions and float32 fields; must be
+///     between 1 and 30 inclusive, or a :py:exc:`ValueError` is raised. To disable
+///     compression for a channel, return ``False`` from the ``point_cloud_compression``
+///     policy rather than passing ``0``. Defaults to 12.
+/// :type quantization_bits: int
+/// :param method: The encoding method. Defaults to
+///     :py:attr:`~foxglove.remote_access.DracoMethod.KdTree`.
+/// :type method: :py:class:`~foxglove.remote_access.DracoMethod`
+#[pyclass(
+    from_py_object,
+    name = "DracoEncodeOptions",
+    module = "foxglove.remote_access"
+)]
+#[derive(Clone)]
+pub struct PyDracoEncodeOptions {
+    #[pyo3(get)]
+    pub quantization_bits: u8,
+    #[pyo3(get)]
+    pub method: PyDracoMethod,
+}
+
+#[pymethods]
+impl PyDracoEncodeOptions {
+    #[new]
+    #[pyo3(signature = (*, quantization_bits=12, method=PyDracoMethod::KdTree))]
+    fn new(quantization_bits: u8, method: PyDracoMethod) -> PyResult<Self> {
+        // Validate here so the options are valid by construction, mirroring the core
+        // `DracoEncodeOptions` invariant: whatever options a caller holds are valid.
+        // The fields are read-only for the same reason.
+        if quantization_bits == 0 || quantization_bits > foxglove::draco::MAX_QUANTIZATION_BITS {
+            return Err(pyo3::exceptions::PyValueError::new_err(
+                invalid_bits_message(quantization_bits),
+            ));
+        }
+        Ok(Self {
+            quantization_bits,
+            method,
+        })
+    }
+}
+
+/// Message for an out-of-range `quantization_bits`, phrased for Python callers (the core
+/// error text points at `DracoEncodeOptions::lossless()`, which does not exist here).
+fn invalid_bits_message(bits: u8) -> String {
+    // Only 0 (lossless) has an actionable "turn it off" remediation; a value above the cap
+    // just needs a smaller number, not compression disabled.
+    let hint = if bits == 0 {
+        "; 0 (lossless) is not supported here — return False from the \
+         point_cloud_compression policy to deliver point clouds uncompressed"
+    } else {
+        ""
+    };
+    format!(
+        "quantization_bits ({bits}) must be between 1 and {}{hint}",
+        foxglove::draco::MAX_QUANTIZATION_BITS
+    )
+}
+
+impl From<PyDracoEncodeOptions> for foxglove::draco::DracoEncodeOptions {
+    fn from(value: PyDracoEncodeOptions) -> Self {
+        // Infallible: `quantization_bits` is validated in `__new__`, the fields are
+        // read-only, the class is final (not subclassable), and pyo3's `from_py_object`
+        // extracts nominally (it clones a real instance rather than duck-typing fields), so
+        // the only way to obtain a `PyDracoEncodeOptions` is through the validating
+        // constructor.
+        let method = match value.method {
+            PyDracoMethod::KdTree => foxglove::draco::DracoMethod::KdTree,
+            PyDracoMethod::Sequential => foxglove::draco::DracoMethod::Sequential,
+        };
+        Self::builder()
+            .quantization_bits(value.quantization_bits)
+            .method(method)
+            .build()
+            .expect("quantization_bits is validated in PyDracoEncodeOptions::new")
+    }
+}
+
+/// The value returned by the `point_cloud_compression` policy callable for one channel:
+/// either `DracoEncodeOptions` for custom settings, or a bool to compress with default
+/// settings (`True`) or deliver the channel unmodified (`False`).
+#[derive(FromPyObject)]
+pub enum PyPointCloudCompression {
+    Draco(PyDracoEncodeOptions),
+    Enabled(bool),
+}
+
+impl PyPointCloudCompression {
+    /// Resolves the Python value into the options the compression policy applies to the
+    /// channel, where `None` disables compression. Infallible: `DracoEncodeOptions` is
+    /// validated at construction (see [`PyDracoEncodeOptions::new`]).
+    pub fn into_options(self) -> Option<foxglove::remote_access::PointCloudCompression> {
+        match self {
+            Self::Draco(options) => Some(foxglove::remote_access::PointCloudCompression::Draco(
+                options.into(),
+            )),
+            Self::Enabled(true) => Some(foxglove::remote_access::PointCloudCompression::default()),
+            Self::Enabled(false) => None,
+        }
+    }
+}
 
 /// A client connected to a running remote access gateway.
 #[pyclass(name = "Client", module = "foxglove.remote_access")]
@@ -149,7 +294,8 @@ impl From<PyRemoteAccessCapability> for Capability {
 /// The preferred backend for encoding published video tracks.
 ///
 /// This is a gateway-wide preference applied to every published video track. If the requested
-/// backend is unavailable on the host, the SDK falls back to another compatible encoder.
+/// backend is unavailable on the host, the SDK logs a warning and falls back to another
+/// compatible encoder.
 /// `Auto` leaves the choice to the SDK (and honors the `FOXGLOVE_VIDEO_ENCODER` environment
 /// variable).
 #[pyclass(
@@ -476,6 +622,37 @@ impl PyRemoteAccessGateway {
         }
     }
 
+    /// Send a status message to a single connected participant.
+    /// If the client is unknown or has disconnected, or there is no active session, this has no
+    /// effect.
+    ///
+    /// This method may be called from within :py:class:`RemoteAccessListener` callbacks.
+    ///
+    /// :param client_id: The ``id`` of a :py:class:`Client` passed to a listener callback.
+    /// :type client_id: int
+    /// :param message: The message to send.
+    /// :type message: str
+    /// :param level: The level of the status message.
+    /// :type level: StatusLevel
+    /// :param id: An optional ID for the status message.
+    /// :type id: str | None
+    #[pyo3(signature = (client_id, message, level, id=None))]
+    pub fn send_status(
+        &self,
+        client_id: u32,
+        message: String,
+        level: &PyStatusLevel,
+        id: Option<String>,
+    ) {
+        if let Some(handle) = &self.0 {
+            let status = match id {
+                Some(id) => Status::new(level.clone().into(), message).with_id(id),
+                None => Status::new(level.clone().into(), message),
+            };
+            handle.send_status(client_id.into(), status);
+        }
+    }
+
     /// Remove status messages by ID from all connected participants.
     ///
     /// :param ids: The IDs of the status messages to remove.
@@ -638,9 +815,45 @@ impl foxglove::remote_access::SuppressVideoTranscode for PySuppressVideoTranscod
     }
 }
 
+/// A per-channel point-cloud compression policy wrapping a Python callable.
+///
+/// The callable should accept a `ChannelDescriptor` and return `DracoEncodeOptions` to
+/// compress the channel with those settings, `True` to compress with the SDK default
+/// settings, or `False` (or `None`) to deliver the channel unmodified. If the callable
+/// raises or returns any other type, the error is logged and the SDK default compression
+/// is applied, matching the error fallback of the other per-channel callbacks.
+pub struct PyPointCloudCompressionPolicy(pub Py<PyAny>);
+
+impl foxglove::remote_access::PointCloudCompressionPolicy for PyPointCloudCompressionPolicy {
+    fn compression(
+        &self,
+        channel: &foxglove::ChannelDescriptor,
+    ) -> Option<foxglove::remote_access::PointCloudCompression> {
+        Python::attach(|py| {
+            let handler = self.0.clone_ref(py);
+            let descriptor = PyChannelDescriptor(channel.clone());
+            let result = handler
+                .bind(py)
+                .call((descriptor,), None)
+                .and_then(|f| f.extract::<Option<PyPointCloudCompression>>());
+
+            match result {
+                Ok(compression) => compression.and_then(PyPointCloudCompression::into_options),
+                Err(err) => {
+                    tracing::error!(
+                        "Error in point-cloud compression policy: {}",
+                        err.to_string()
+                    );
+                    Some(foxglove::remote_access::PointCloudCompression::default())
+                }
+            }
+        })
+    }
+}
+
 /// Start a remote access gateway for live visualization and teleop in Foxglove.
 #[pyfunction]
-#[pyo3(signature = (*, name=None, device_token=None, capabilities=None, listener=None, supported_encodings=None, services=None, context=None, channel_filter=None, qos_classifier=None, suppress_video_transcode=None, message_backlog_size=None, foxglove_api_url=None, foxglove_api_timeout=None, video_encoder=None))]
+#[pyo3(signature = (*, name=None, device_token=None, capabilities=None, listener=None, supported_encodings=None, services=None, asset_handler=None, context=None, channel_filter=None, qos_classifier=None, suppress_video_transcode=None, message_backlog_size=None, foxglove_api_url=None, foxglove_api_timeout=None, video_encoder=None, point_cloud_compression=None))]
 #[allow(clippy::too_many_arguments)]
 pub fn start_gateway(
     py: Python<'_>,
@@ -650,6 +863,7 @@ pub fn start_gateway(
     listener: Option<Py<PyAny>>,
     supported_encodings: Option<Vec<String>>,
     services: Option<Vec<PyService>>,
+    asset_handler: Option<Py<PyAny>>,
     context: Option<PyRef<PyContext>>,
     channel_filter: Option<Py<PyAny>>,
     qos_classifier: Option<Py<PyAny>>,
@@ -658,6 +872,7 @@ pub fn start_gateway(
     foxglove_api_url: Option<String>,
     foxglove_api_timeout: Option<f64>,
     video_encoder: Option<PyVideoEncoderBackend>,
+    point_cloud_compression: Option<Py<PyAny>>,
 ) -> PyResult<PyRemoteAccessGateway> {
     init_logging(py, None);
 
@@ -686,6 +901,12 @@ pub fn start_gateway(
 
     if let Some(services) = services {
         gateway = gateway.services(services.into_iter().map(Into::into));
+    }
+
+    if let Some(asset_handler) = asset_handler {
+        gateway = gateway.fetch_asset_handler(Arc::new(CallbackAssetHandler {
+            handler: Arc::new(asset_handler),
+        }));
     }
 
     if let Some(context) = context {
@@ -726,6 +947,22 @@ pub fn start_gateway(
         gateway = gateway.video_encoder(video_encoder.into());
     }
 
+    // Point-cloud compression policy. Reject non-callables at startup: earlier revisions
+    // accepted `DracoEncodeOptions | bool` here, and a caller still passing e.g. `False`
+    // would otherwise get the exact opposite of what they asked for (the per-channel
+    // error fallback is the SDK default compression).
+    if let Some(point_cloud_compression) = point_cloud_compression {
+        if !point_cloud_compression.bind(py).is_callable() {
+            return Err(pyo3::exceptions::PyTypeError::new_err(
+                "point_cloud_compression must be a callable invoked per channel; to \
+                 disable compression, return False from it (e.g. lambda channel: False)",
+            ));
+        }
+        gateway = gateway.point_cloud_compression(Arc::new(PyPointCloudCompressionPolicy(
+            point_cloud_compression,
+        )));
+    }
+
     let handle = py
         .detach(|| gateway.start())
         .map_err(PyFoxgloveError::from)?;
@@ -743,6 +980,8 @@ pub fn register_submodule(parent_module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<PyConnectionStatus>()?;
     module.add_class::<PyReliability>()?;
     module.add_class::<PyQosProfile>()?;
+    module.add_class::<PyDracoEncodeOptions>()?;
+    module.add_class::<PyDracoMethod>()?;
 
     let py = parent_module.py();
     py.import("sys")?

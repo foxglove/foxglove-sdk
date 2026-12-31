@@ -11,10 +11,24 @@ env:
 jobs:
   release:
     runs-on: ubuntu-latest
+    # The release environment holds the release App's key and only admits release tags, so a branch
+    # workflow cannot read it. The App is a bypass actor on main's ruleset, which lets this job push
+    # the merge to main.
+    environment: release
+    permissions:
+      contents: read
     steps:
+      - uses: actions/create-github-app-token@v3
+        id: app-token
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          repositories: foxglove-sdk
+          permission-contents: write
+
       - uses: actions/checkout@v7
         with:
-          token: ${{ secrets.FOXGLOVEBOT_GITHUB_TOKEN }}
+          token: ${{ steps.app-token.outputs.token }}
           ref: ${{ env.SDK_TAG }}
           fetch-depth: 0 # needed to checkout main
 

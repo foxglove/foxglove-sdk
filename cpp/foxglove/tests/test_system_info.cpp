@@ -40,6 +40,34 @@ TEST_CASE("SystemInfoPublisher with custom topic") {
   REQUIRE(requireValue(publisher).stop() == foxglove::FoxgloveError::Ok);
 }
 
+TEST_CASE("SystemInfoPublisher reports its channel id") {
+  auto context = foxglove::Context::create();
+
+  foxglove::SystemInfoOptions options;
+  options.context = context;
+  options.topic = "/sysinfo/a";
+  auto first = foxglove::SystemInfoPublisher::create(std::move(options));
+  REQUIRE(first.has_value());
+
+  foxglove::SystemInfoOptions other_options;
+  other_options.context = context;
+  other_options.topic = "/sysinfo/b";
+  auto second = foxglove::SystemInfoPublisher::create(std::move(other_options));
+  REQUIRE(second.has_value());
+
+  auto& first_pub = requireValue(first);
+  auto& second_pub = requireValue(second);
+  const uint64_t first_id = first_pub.channelId();
+  REQUIRE(first_id != 0);
+  REQUIRE(second_pub.channelId() != 0);
+  REQUIRE(first_id != second_pub.channelId());
+
+  // The ID stays stable after the publisher is stopped.
+  REQUIRE(first_pub.stop() == foxglove::FoxgloveError::Ok);
+  REQUIRE(first_pub.channelId() == first_id);
+  REQUIRE(second_pub.stop() == foxglove::FoxgloveError::Ok);
+}
+
 TEST_CASE("SystemInfoPublisher with default options") {
   // Use the default global context and default topic/refresh interval.
   auto publisher = foxglove::SystemInfoPublisher::create();

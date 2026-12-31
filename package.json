@@ -1,17 +1,14 @@
 {
   "name": "foxglove-sdk",
   "private": true,
-  "packageManager": "yarn@4.12.0",
+  "packageManager": "yarn@4.18.0",
   "resolutions": {
-    "esbuild": "0.28.1",
-    "js-yaml": "^4.3.0",
-    "minimatch": "^10.2.3",
-    "serialize-javascript": "^7.0.5",
-    "sockjs/uuid": "^11.1.1"
+    "esbuild": "0.28.2",
+    "minimatch": "^11.0.1"
   },
   "workspaces": [
+    "api-docs",
     "typescript/*",
-    "playground",
     "python/foxglove-sdk/notebook-frontend"
   ],
   "scripts": {
@@ -22,35 +19,37 @@
     "lint:ci": "eslint .",
     "lint": "eslint --fix .",
     "netem-impair": "ts-node ./scripts/netemImpair.ts",
+    "ros-package-status": "ts-node ./scripts/rosPackageStatus.ts",
     "run-python-sdk-examples": "ts-node ./scripts/runPythonSdkExamples.ts --install-sdk-from-path",
     "start-netem": "ts-node ./scripts/startNetem.ts",
     "stream-mcap": "ts-node ./scripts/streamMcap.ts",
-    "test": "jest"
+    "test": "vitest run"
   },
   "devDependencies": {
     "@foxglove/eslint-plugin": "2.1.0",
     "@foxglove/omgidl-parser": "^0.2.0",
-    "@foxglove/rosmsg": "^5.0.0",
+    "@foxglove/rosmsg": "^5.0.5",
     "@foxglove/tsconfig": "2.0.0",
     "@types/glob": "^8.1.0",
-    "@types/jest": "30.0.0",
-    "@types/node": "22.13.0",
+    "@types/js-yaml": "^4.0.9",
+    "@types/node": "24.13.4",
     "@types/semver": "^7",
     "ajv": "^8.12.0",
     "commander": "^10.0.0",
-    "eslint": "9.34.0",
-    "glob": "^10.5.0",
-    "globals": "^15.14.0",
-    "jest": "30.2.0",
+    "eslint": "9.39.5",
+    "glob": "^13.0.7",
+    "globals": "^17.12.0",
+    "js-yaml": "^4.3.2",
     "prettier": "^3.6.2",
     "prettier-plugin-toml": "^2.0.1",
     "protobufjs": "^7.5.6",
     "rimraf": "^6.0.1",
     "semver": "^7.7.1",
-    "smol-toml": "^1.4.1",
-    "ts-jest": "29.4.4",
+    "smol-toml": "^1.7.1",
     "ts-node": "^10.9.2",
-    "typescript": "5.9.2",
-    "typescript-eslint": "^8.42.0"
+    "typescript": "5.9.3",
+    "typescript-eslint": "^8.70.0",
+    "vite": "8.3.8",
+    "vitest": "5.1.0"
   }
 }

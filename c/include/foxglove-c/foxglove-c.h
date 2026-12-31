@@ -30,6 +30,13 @@
 
 #if defined(FOXGLOVE_REMOTE_ACCESS)
 /**
+ * The maximum supported value for `foxglove_draco_encode_options.quantization_bits`.
+ */
+#define FOXGLOVE_DRACO_MAX_QUANTIZATION_BITS 30
+#endif
+
+#if defined(FOXGLOVE_REMOTE_ACCESS)
+/**
  * Allow clients to advertise channels to send data messages to the server.
  */
 #define FOXGLOVE_GATEWAY_CAPABILITY_CLIENT_PUBLISH (1 << 0)
@@ -166,6 +173,7 @@ enum foxglove_numeric_type
   FOXGLOVE_NUMERIC_TYPE_INT32 = 6,
   FOXGLOVE_NUMERIC_TYPE_FLOAT32 = 7,
   FOXGLOVE_NUMERIC_TYPE_FLOAT64 = 8,
+  FOXGLOVE_NUMERIC_TYPE_FLOAT16 = 9,
 };
 #ifndef __cplusplus
 #if __STDC_VERSION__ >= 202311L
@@ -452,8 +460,8 @@ typedef uint8_t foxglove_reliability;
  * The preferred backend for encoding published video tracks.
  *
  * `Auto` lets the SDK choose, and also defers to the `FOXGLOVE_VIDEO_ENCODER` environment
- * variable when set. If the requested backend is unavailable on the host, the SDK falls back
- * to another compatible encoder.
+ * variable when set. If the requested backend is unavailable on the host, the SDK logs a
+ * warning and falls back to another compatible encoder.
  */
 enum foxglove_video_encoder_backend
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -502,6 +510,80 @@ enum foxglove_video_encoder_backend
 typedef enum foxglove_video_encoder_backend foxglove_video_encoder_backend;
 #else
 typedef uint8_t foxglove_video_encoder_backend;
+#endif // __STDC_VERSION__ >= 202311L
+#endif // __cplusplus
+#endif
+
+#if defined(FOXGLOVE_REMOTE_ACCESS)
+/**
+ * Transparent point-cloud compression mode for a sink.
+ */
+enum foxglove_point_cloud_compression_mode
+#if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
+  : uint8_t
+#endif // defined(__cplusplus) || __STDC_VERSION__ >= 202311L
+ {
+#if defined(FOXGLOVE_REMOTE_ACCESS)
+  /**
+   * Use the SDK default: Draco compression with default settings (kd-tree encoding with
+   * positions quantized to 12 bits, which is lossy). This is the default (0).
+   */
+  FOXGLOVE_POINT_CLOUD_COMPRESSION_MODE_DEFAULT = 0,
+#endif
+#if defined(FOXGLOVE_REMOTE_ACCESS)
+  /**
+   * Disable transparent point-cloud compression: point clouds are delivered unmodified.
+   */
+  FOXGLOVE_POINT_CLOUD_COMPRESSION_MODE_DISABLED = 1,
+#endif
+#if defined(FOXGLOVE_REMOTE_ACCESS)
+  /**
+   * Draco compression with the settings in `draco`.
+   */
+  FOXGLOVE_POINT_CLOUD_COMPRESSION_MODE_DRACO = 2,
+#endif
+};
+#ifndef __cplusplus
+#if __STDC_VERSION__ >= 202311L
+typedef enum foxglove_point_cloud_compression_mode foxglove_point_cloud_compression_mode;
+#else
+typedef uint8_t foxglove_point_cloud_compression_mode;
+#endif // __STDC_VERSION__ >= 202311L
+#endif // __cplusplus
+#endif
+
+#if defined(FOXGLOVE_REMOTE_ACCESS)
+/**
+ * Draco point-cloud encoding method.
+ *
+ * Quantization applies to positions and every float32 field under both methods, and
+ * integer fields are copied losslessly under both; the methods differ in point order and
+ * compression ratio.
+ */
+enum foxglove_draco_method
+#if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
+  : uint8_t
+#endif // defined(__cplusplus) || __STDC_VERSION__ >= 202311L
+ {
+#if defined(FOXGLOVE_REMOTE_ACCESS)
+  /**
+   * kd-tree encoding: the best compression ratios, but points are reordered. This is
+   * the default (0).
+   */
+  FOXGLOVE_DRACO_METHOD_KD_TREE = 0,
+#endif
+#if defined(FOXGLOVE_REMOTE_ACCESS)
+  /**
+   * Sequential encoding: preserves point order, at a lower compression ratio.
+   */
+  FOXGLOVE_DRACO_METHOD_SEQUENTIAL = 1,
+#endif
+};
+#ifndef __cplusplus
+#if __STDC_VERSION__ >= 202311L
+typedef enum foxglove_draco_method foxglove_draco_method;
+#else
+typedef uint8_t foxglove_draco_method;
 #endif // __STDC_VERSION__ >= 202311L
 #endif // __cplusplus
 #endif
@@ -965,18 +1047,28 @@ typedef struct foxglove_compressed_audio {
   /**
    * Compressed audio data. Packet duration is determined by the codec during encoding. Messages should generally contain approximately 20 ms of audio.
    *
-   * - `opus`
+   * For each `format` value, the `data` field contains compressed audio data serialized as follows:
+   *
+   * - `opus`:
    *   - Each message must contain a complete raw Opus packet, without Ogg, WebM, or other container framing, as described in [RFC 6716 section 3](https://datatracker.ietf.org/doc/html/rfc6716#section-3).
    *   - Each packet contains all information necessary for decoding, and may be decoded at any sample rate supported by Opus (8, 12, 16, 24, or 48 kHz).
    *   - A single raw Opus packet represents mono or stereo audio; multichannel Opus requires multistream or container metadata and is not supported by this schema.
-   * - `mp4a.40.2`
+   * - `mp4a.40.2`:
    *   - Each message must contain a complete MPEG-4 AAC-LC ADTS frame, including the ADTS header, as described in section 1.A.3.2 of ISO/IEC 14496-3:2019.
    *   - The ADTS header supplies stream parameters such as sample rate and channel configuration.
+   * - `g726-16`, `g726-24`, `g726-32`, and `g726-40`:
+   *   - Each message must contain raw G.726 codewords without WAV, RTP, or other container framing. Codewords may not span messages.
+   *   - Audio is mono at 8 kHz. The suffix specifies the bitrate in kbps and therefore the number of bits per sample: 2, 3, 4, or 5 respectively.
+   *   - Codewords are packed beginning with the least-significant bit, as described in [RFC 3551 section 4.5.4](https://www.rfc-editor.org/rfc/rfc3551.html#section-4.5.4).
+   *   - Codewords may cross octet boundaries. To keep every codeword within one message, the message length must be a multiple of 1, 3, 1, or 5 octets for `g726-16`, `g726-24`, `g726-32`, and `g726-40` respectively, holding 4, 8, 2, or 8 codewords.
+   *   - Messages form a continuous encoded stream and preserve G.726 predictor and quantizer state across message boundaries.
+   * - `aal2-g726-16`, `aal2-g726-24`, `aal2-g726-32`, and `aal2-g726-40`:
+   *   - These formats have the same requirements as the corresponding `g726-*` formats, except codewords use the opposite bit-packing order specified for AAL2.
    */
   const unsigned char *data;
   size_t data_len;
   /**
-   * Audio format. Values supported by Foxglove are `opus` for raw Opus packets and `mp4a.40.2` for AAC-LC ADTS frames.
+   * Format of the audio data. See the `data` field description for supported values. Consumers may support a subset of these formats.
    */
   struct foxglove_string format;
 } foxglove_compressed_audio;
@@ -2089,20 +2181,32 @@ typedef struct foxglove_raw_audio {
    */
   const struct foxglove_timestamp *timestamp;
   /**
-   * Audio data. The samples in the data must be interleaved and little-endian
+   * Raw audio data without WAV, container, or RTP headers. Samples must be interleaved. Multibyte samples must be little-endian.
+   *
+   * For each `format` value, the `data` field contains audio sample data serialized as follows:
+   *
+   * - `pcm-s16`:
+   *   - Each sample is a signed 16-bit PCM value.
+   *   - The byte length must be divisible by `2 * number_of_channels` so the block contains complete sample frames.
+   * - `g711-alaw`:
+   *   - Each byte is one G.711 A-law encoded sample.
+   *   - The byte length must be divisible by `number_of_channels` so the block contains complete sample frames.
+   * - `g711-ulaw`:
+   *   - Each byte is one G.711 mu-law encoded sample.
+   *   - The byte length must be divisible by `number_of_channels` so the block contains complete sample frames.
    */
   const unsigned char *data;
   size_t data_len;
   /**
-   * Audio format. Only 'pcm-s16' is currently supported
+   * Format of the audio data. See the `data` field description for supported values. Consumers may support a subset of these formats.
    */
   struct foxglove_string format;
   /**
-   * Sample rate in Hz
+   * Sample rate in Hz. This must be greater than zero.
    */
   uint32_t sample_rate;
   /**
-   * Number of channels in the audio block
+   * Number of channels in the audio block. This must be greater than zero.
    */
   uint32_t number_of_channels;
 } foxglove_raw_audio;
@@ -2209,18 +2313,16 @@ typedef struct foxglove_raw_image {
  */
 typedef struct foxglove_robot_description {
   /**
-   * URL pointing to the robot description file. One of `url` or `data` should be non-empty. Relative resources referenced by the description, such as meshes, are resolved against this URL.
+   * URL pointing to the robot description file. Exactly one of `url` or `data` must be non-empty. Relative resource paths in the description, such as mesh paths, are resolved against this URL.
    */
   struct foxglove_string url;
   /**
-   * Embedded robot description. One of `url` or `data` should be non-empty. Because an embedded description has no location to resolve against, any resources it references, such as meshes, must use absolute URLs.
+   * Embedded robot description. Exactly one of `url` or `data` must be non-empty. Embedded descriptions have no base URL. Use absolute URLs or resource URIs that the viewer can resolve independently.
    */
   const unsigned char *data;
   size_t data_len;
   /**
-   * Robot description format.
-   *
-   * Supported values: `urdf` ([Unified Robot Description Format](https://wiki.ros.org/urdf/XML)).
+   * Required format for both `url` and `data`. Use `urdf` ([Unified Robot Description Format](https://wiki.ros.org/urdf/XML)) for a UTF-8 URDF. An empty value is invalid. The format is never inferred from the URL.
    */
   struct foxglove_string format;
 } foxglove_robot_description;
@@ -2776,6 +2878,70 @@ typedef struct foxglove_parameter_handler {
 
 #if defined(FOXGLOVE_REMOTE_ACCESS)
 /**
+ * Options for Draco point-cloud encoding.
+ */
+typedef struct foxglove_draco_encode_options {
+  /**
+   * Quantization bits for positions and float32 fields; must be between 1 and
+   * `FOXGLOVE_DRACO_MAX_QUANTIZATION_BITS` (30) inclusive. Out-of-range values are
+   * repaired toward the caller's intent, with a logged warning naming the channel:
+   * values above the maximum (which the reference Draco decoder rejects) are clamped
+   * to it, and `0` (lossless) provides no size reduction over the raw point cloud, so
+   * the channel is delivered unmodified — use
+   * `FOXGLOVE_POINT_CLOUD_COMPRESSION_MODE_DISABLED` to do that without the warning.
+   */
+  uint8_t quantization_bits;
+  /**
+   * The encoding method; zero-initialized (`FOXGLOVE_DRACO_METHOD_KD_TREE`) selects the
+   * default kd-tree encoding.
+   */
+  foxglove_draco_method method;
+} foxglove_draco_encode_options;
+#endif
+
+#if defined(FOXGLOVE_REMOTE_ACCESS)
+/**
+ * Transparent point-cloud compression for a single channel, returned by the per-channel
+ * `point_cloud_compression` callback on the gateway options.
+ *
+ * When compression is enabled, channels carrying a supported point-cloud schema
+ * (currently protobuf-, JSON-, or FlatBuffer-encoded `foxglove.PointCloud`, CDR-encoded
+ * ROS 2 `sensor_msgs/msg/PointCloud2`, or ROS 1 `sensor_msgs/PointCloud2`) are advertised
+ * with the protobuf-encoded `foxglove.CompressedPointCloud` schema, and each logged point
+ * cloud is compressed in a background task (off the logging hot path) before delivery. If
+ * compression falls behind the log rate, the oldest queued message is dropped.
+ * Channels classified as Reliable skip compression automatically and deliver the raw
+ * point cloud on the control bytestream.
+ *
+ * Compressed clouds are conditioned before encoding: per-point fields that carry no
+ * value on a remote viewer (timestamps, ranges and angles derivable from the positions,
+ * and per-point indices, matched by exact (name, type) tuple) are dropped; packed
+ * rgb/rgba color fields declared float32 are reinterpreted as uint32; float64 fields
+ * are narrowed to float32 (about seven significant digits); and points containing a
+ * non-finite value in any float field are removed. To deliver clouds untouched, return
+ * `FOXGLOVE_POINT_CLOUD_COMPRESSION_MODE_DISABLED` for the channel.
+ *
+ * Zero-initialize this struct (mode 0) to use the SDK default. Note that when `mode` is
+ * `FOXGLOVE_POINT_CLOUD_COMPRESSION_MODE_DRACO`, `draco.quantization_bits` should be set
+ * to a value between 1 and 30; out-of-range values are repaired, with a logged warning
+ * (see `foxglove_draco_encode_options`). `draco.method` selects the encoding method, and
+ * is kd-tree when left zero.
+ */
+typedef struct foxglove_point_cloud_compression {
+  /**
+   * The compression mode.
+   */
+  foxglove_point_cloud_compression_mode mode;
+  /**
+   * Draco encoding settings. Only used when `mode` is
+   * `FOXGLOVE_POINT_CLOUD_COMPRESSION_MODE_DRACO`.
+   */
+  struct foxglove_draco_encode_options draco;
+} foxglove_point_cloud_compression;
+#endif
+
+#if defined(FOXGLOVE_REMOTE_ACCESS)
+/**
  * Options for creating a remote access gateway.
  *
  * # Safety
@@ -2911,6 +3077,27 @@ typedef struct foxglove_gateway_options {
    * (102400). Must be at least 1200.
    */
   size_t max_data_track_message_size;
+  /**
+   * Context provided to the `point_cloud_compression` callback.
+   */
+  const void *point_cloud_compression_context;
+  /**
+   * Selects, per channel, the transparent point-cloud compression applied.
+   *
+   * Return mode `FOXGLOVE_POINT_CLOUD_COMPRESSION_MODE_DEFAULT` (a zero-initialized
+   * struct) to compress the given channel with the SDK default settings (Draco kd-tree
+   * encoding with positions quantized to 12 bits, which is lossy),
+   * `FOXGLOVE_POINT_CLOUD_COMPRESSION_MODE_DISABLED` to advertise it with its original
+   * schema and deliver its messages unchanged, or
+   * `FOXGLOVE_POINT_CLOUD_COMPRESSION_MODE_DRACO` to compress with the settings in
+   * `draco`. If not set, all compressible Lossy point-cloud channels are compressed
+   * with the SDK default settings.
+   *
+   * This callback is only consulted for compressible channels with Lossy QoS; channels
+   * classified as Reliable skip compression automatically and are delivered unmodified.
+   */
+  struct foxglove_point_cloud_compression (*point_cloud_compression)(const void *context,
+                                                                     const struct foxglove_channel_descriptor *channel);
 } foxglove_gateway_options;
 #endif
 
@@ -6200,6 +6387,33 @@ foxglove_error foxglove_gateway_publish_status(const struct foxglove_gateway *ga
 
 #if defined(FOXGLOVE_REMOTE_ACCESS)
 /**
+ * Sends a status message to a single connected participant.
+ *
+ * The participant is identified by the `client_id` passed to gateway callbacks. If the client is
+ * unknown or has disconnected, or there is no active session, the status is silently dropped and
+ * this function returns `FOXGLOVE_ERROR_OK`.
+ *
+ * This function may be called from within gateway callbacks, such as `on_client_advertise`.
+ *
+ * The caller may optionally provide a message ID, which can be used in a subsequent call to
+ * `foxglove_gateway_remove_status`.
+ *
+ * # Safety
+ * - `gateway` must be a valid pointer to a gateway started with `foxglove_gateway_start`.
+ * - `message` must be a valid UTF-8 string, which must remain valid for the duration of this
+ *   call.
+ * - `id` must either be NULL, or a pointer to a valid UTF-8 string, which must remain valid for
+ *   the duration of this call.
+ */
+foxglove_error foxglove_gateway_send_status(const struct foxglove_gateway *gateway,
+                                            uint32_t client_id,
+                                            foxglove_server_status_level level,
+                                            struct foxglove_string message,
+                                            const struct foxglove_string *id);
+#endif
+
+#if defined(FOXGLOVE_REMOTE_ACCESS)
+/**
  * Removes status messages from all connected participants.
  *
  * Previously published status messages are referenced by ID.
@@ -6228,14 +6442,16 @@ foxglove_error foxglove_gateway_publish_connection_graph(const struct foxglove_g
 /**
  * Initialize SDK logging with the given severity level.
  *
- * The SDK logs informational messages to stderr. Any messages below the given level are not
- * logged.
+ * The SDK logs to stderr. Messages from the SDK below the given level are not logged. Messages
+ * from its dependencies are logged at warning level or the given level, whichever is quieter,
+ * except for the bundled WebRTC library (target "libwebrtc"), which logs errors at most.
  *
  * This function should be called before other Foxglove initialization to capture output from all
  * components. Subsequent calls will have no effect.
  *
- * Log level may be overridden with the FOXGLOVE_LOG_LEVEL environment variable: "debug", "info",
- * "warn", "error", or "off". The default level is "info".
+ * The FOXGLOVE_LOG_LEVEL environment variable takes precedence over the given level. It accepts
+ * the same directives as env_logger's RUST_LOG, e.g. "debug" or "foxglove=debug,libwebrtc=warn".
+ * libwebrtc stays at error level unless a directive names it.
  *
  * Log styles (colors) may be configured with the FOXGLOVE_LOG_STYLE environment variable "never",
  * "always", or "auto" (default).
@@ -6886,6 +7102,32 @@ foxglove_error foxglove_server_publish_status(struct foxglove_websocket_server *
 
 #if !defined(__wasm__)
 /**
+ * Sends a status message to a single client.
+ *
+ * The client is identified by the `client_id` passed to server callbacks. If the client is
+ * unknown or has disconnected, the status is silently dropped and this function returns
+ * `FOXGLOVE_ERROR_OK`.
+ *
+ * This function may be called from within server callbacks, such as `on_client_advertise`.
+ *
+ * The caller may optionally provide a message ID, which can be used in a subsequent call to
+ * `foxglove_server_remove_status`.
+ *
+ * # Safety
+ * - `message` must be a valid UTF-8 string, which must remain valid for the duration of this
+ *   call.
+ * - `id` must either be NULL, or a pointer to a valid UTF-8 string, which must remain valid for
+ *   the duration of this call.
+ */
+foxglove_error foxglove_server_send_status(const struct foxglove_websocket_server *server,
+                                           uint32_t client_id,
+                                           foxglove_server_status_level level,
+                                           struct foxglove_string message,
+                                           const struct foxglove_string *id);
+#endif
+
+#if !defined(__wasm__)
+/**
  * Removes status messages from all clients.
  *
  * Previously published status messages are referenced by ID.
@@ -7005,6 +7247,22 @@ void foxglove_service_respond_error(struct foxglove_service_responder *responder
  */
 foxglove_error foxglove_system_info_publisher_start(const struct foxglove_system_info_publisher_options *options,
                                                     struct foxglove_system_info_publisher **out_publisher);
+#endif
+
+#if !defined(__wasm__)
+/**
+ * Get the ID of the channel that the system info publisher logs to.
+ *
+ * The publisher sources this channel's data itself, so an application that reacts to channel
+ * subscriptions can use this ID to recognize subscriptions that need no action.
+ *
+ * # Safety
+ * `publisher` must be a valid pointer to a handle returned by
+ * [`foxglove_system_info_publisher_start`] that has not been stopped or detached.
+ *
+ * If the passed publisher is null, an invalid ID of 0 is returned.
+ */
+uint64_t foxglove_system_info_publisher_get_channel_id(const struct foxglove_system_info_publisher *publisher);
 #endif
 
 #if !defined(__wasm__)

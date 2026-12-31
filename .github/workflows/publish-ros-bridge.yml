@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ros_distribution: [humble, jazzy, kilted, lyrical, rolling]
+        ros_distribution: [humble, jazzy, lyrical, rolling]
     env:
       DOCKER_REPO: us-central1-docker.pkg.dev/foxglove-images/images/foxglove_bridge
 

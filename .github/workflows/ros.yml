@@ -26,6 +26,7 @@ jobs:
               - 'ros/**'
               - 'Dockerfile.ros'
               - '.github/workflows/ros.yml'
+              - '.github/actions/**'
 
   build-cpp-dist:
     needs: changes
@@ -40,9 +41,8 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             libglib2.0-dev libva-dev libwebsockets-dev \
             nvidia-cuda-dev
-          echo "CC=gcc" >> $GITHUB_ENV
-          echo "CXX=g++" >> $GITHUB_ENV
           echo "CUDA_HOME=/usr" >> $GITHUB_ENV
+      - uses: ./.github/actions/setup-clang
 
       - name: Build C++ SDK
         run: make -f Container.mk FOXGLOVE_REQUIRE_CUDA=ON build-cpp-dist
@@ -58,13 +58,14 @@ jobs:
     needs: [changes, build-cpp-dist]
     if: needs.changes.outputs.should_run == 'true'
     runs-on: ubuntu-latest
+    # Rolling tracks unreleased ROS packages; failures are advisory.
+    continue-on-error: ${{ matrix.ros_distribution == 'rolling' }}
     strategy:
       fail-fast: false
       matrix:
         ros_distribution:
           - humble
           - jazzy
-          - kilted
           - lyrical
           - rolling
     name: "ros (${{ matrix.ros_distribution }})"

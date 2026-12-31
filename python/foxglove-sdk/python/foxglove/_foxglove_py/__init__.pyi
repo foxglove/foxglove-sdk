@@ -25,6 +25,7 @@ class McapWritable(Protocol):
 from .mcap import MCAPWriteOptions, MCAPWriter
 from .remote_access import Capability as RemoteAccessCapability
 from .remote_access import (
+    DracoEncodeOptions,
     QosProfile,
     RemoteAccessConnectionStatus,
     RemoteAccessGateway,
@@ -133,9 +134,10 @@ class Context:
     def _create_channel(
         self,
         topic: str,
+        *,
         message_encoding: str,
         schema: Schema | None = None,
-        metadata: list[tuple[str, str]] | None = None,
+        metadata: dict[str, str] | None = None,
     ) -> "BaseChannel":
         """
         Instead of calling this method, pass a context to a channel constructor.
@@ -373,6 +375,7 @@ def start_gateway(
     listener: Any = None,
     supported_encodings: list[str] | None = None,
     services: list[Service] | None = None,
+    asset_handler: AssetHandler | None = None,
     context: Context | None = None,
     channel_filter: SinkChannelFilter | None = None,
     qos_classifier: Callable[[ChannelDescriptor], QosProfile] | None = None,
@@ -381,6 +384,9 @@ def start_gateway(
     foxglove_api_url: str | None = None,
     foxglove_api_timeout: float | None = None,
     video_encoder: VideoEncoderBackend | None = None,
+    point_cloud_compression: (
+        Callable[[ChannelDescriptor], DracoEncodeOptions | bool | None] | None
+    ) = None,
 ) -> RemoteAccessGateway:
     """
     Start a remote access gateway for live visualization and teleop in Foxglove.
@@ -402,6 +408,8 @@ def start_server(
     channel_filter: SinkChannelFilter | None = None,
     playback_time_range: tuple[int, int] | None = None,
     message_backlog_size: int | None = None,
+    tls_cert: bytes | None = None,
+    tls_key: bytes | None = None,
 ) -> WebSocketServer:
     """
     Start a WebSocket server for live visualization.

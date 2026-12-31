@@ -15,6 +15,21 @@
 #include "callback_forwarders.hpp"
 
 namespace foxglove {
+
+// The C++ header is self-contained (it does not include foxglove-c.h), so it carries its
+// own literal; this is the one place both headers are visible, chaining the C++ constant
+// to the C one (which the C crate asserts against the core's cap at build time).
+static_assert(
+  DracoEncodeOptions::kMaxQuantizationBits == FOXGLOVE_DRACO_MAX_QUANTIZATION_BITS,
+  "kMaxQuantizationBits must match the C constant"
+);
+// The method is passed to C by static_cast, so the two enums must agree value for value.
+static_assert(
+  static_cast<uint8_t>(DracoMethod::KdTree) == FOXGLOVE_DRACO_METHOD_KD_TREE &&
+    static_cast<uint8_t>(DracoMethod::Sequential) == FOXGLOVE_DRACO_METHOD_SEQUENTIAL,
+  "DracoMethod values must match the C constants"
+);
+
 namespace {
 
 void forwardOnConnectionStatusChanged(const void* context, foxglove_connection_status status) {
@@ -110,6 +125,28 @@ bool forwardSuppressVideoTranscode(
     warn() << "Video-transcode opt-out predicate failed: " << exc.what();
     return false;
   }
+}
+
+foxglove_point_cloud_compression forwardPointCloudCompression(
+  const void* context, const foxglove_channel_descriptor* channel
+) {
+  // Zero-initialized means mode `Default`: the SDK default compression, which is also the
+  // fallback when no policy can be consulted.
+  foxglove_point_cloud_compression c_compression = {};
+  if (context == nullptr) {
+    return c_compression;
+  }
+  try {
+    const auto* policy = static_cast<const PointCloudCompressionFn*>(context);
+    auto cpp_channel = ChannelDescriptor(channel);
+    auto compression = (*policy)(cpp_channel);
+    c_compression.mode = static_cast<foxglove_point_cloud_compression_mode>(compression.mode);
+    c_compression.draco.quantization_bits = compression.draco.quantization_bits;
+    c_compression.draco.method = static_cast<foxglove_draco_method>(compression.draco.method);
+  } catch (const std::exception& exc) {
+    warn() << "Point-cloud compression policy failed: " << exc.what();
+  }
+  return c_compression;
 }
 
 // Populates `c` with forward function pointers for every callback set on `cb`,
@@ -252,6 +289,15 @@ FoxgloveResult<RemoteAccessGateway> RemoteAccessGateway::create(
     c_options.suppress_video_transcode = &forwardSuppressVideoTranscode;
   }
 
+  // Point-cloud compression policy
+  std::unique_ptr<PointCloudCompressionFn> point_cloud_compression;
+  if (options.point_cloud_compression) {
+    point_cloud_compression =
+      std::make_unique<PointCloudCompressionFn>(std::move(options.point_cloud_compression));
+    c_options.point_cloud_compression_context = point_cloud_compression.get();
+    c_options.point_cloud_compression = &forwardPointCloudCompression;
+  }
+
   // Fetch asset handler
   internal::wireFetchAsset(c_options, std::move(options.fetch_asset), fetch_asset);
 
@@ -301,6 +347,7 @@ FoxgloveResult<RemoteAccessGateway> RemoteAccessGateway::create(
     std::move(sink_channel_filter),
     std::move(qos_classifier),
     std::move(suppress_video_transcode),
+    std::move(point_cloud_compression),
     std::move(parameter_handler)
   );
 }
@@ -311,6 +358,7 @@ RemoteAccessGateway::RemoteAccessGateway(
   std::unique_ptr<SinkChannelFilterFn> sink_channel_filter,
   std::unique_ptr<QosClassifierFn> qos_classifier,
   std::unique_ptr<SuppressVideoTranscodeFn> suppress_video_transcode,
+  std::unique_ptr<PointCloudCompressionFn> point_cloud_compression,
   std::unique_ptr<ParameterHandler> parameter_handler
 )
     : callbacks_(std::move(callbacks))
@@ -318,6 +366,7 @@ RemoteAccessGateway::RemoteAccessGateway(
     , sink_channel_filter_(std::move(sink_channel_filter))
     , qos_classifier_(std::move(qos_classifier))
     , suppress_video_transcode_(std::move(suppress_video_transcode))
+    , point_cloud_compression_(std::move(point_cloud_compression))
     , parameter_handler_(std::move(parameter_handler))
     , impl_(gateway, foxglove_gateway_stop) {}
 
@@ -348,6 +397,21 @@ FoxgloveError RemoteAccessGateway::publishStatus(
   auto c_id = id ? std::optional<foxglove_string>{{id->data(), id->size()}} : std::nullopt;
   auto error = foxglove_gateway_publish_status(
     impl_.get(),
+    static_cast<foxglove_server_status_level>(level),
+    {message.data(), message.size()},
+    c_id ? &*c_id : nullptr
+  );
+  return FoxgloveError(error);
+}
+
+FoxgloveError RemoteAccessGateway::sendStatus(
+  uint32_t client_id, RemoteAccessStatusLevel level, std::string_view message,
+  std::optional<std::string_view> id
+) const noexcept {
+  auto c_id = id ? std::optional<foxglove_string>{{id->data(), id->size()}} : std::nullopt;
+  auto error = foxglove_gateway_send_status(
+    impl_.get(),
+    client_id,
     static_cast<foxglove_server_status_level>(level),
     {message.data(), message.size()},
     c_id ? &*c_id : nullptr

@@ -340,7 +340,8 @@ void WebSocketServer::broadcastPlaybackState(const PlaybackState& playback_state
 }
 /// @endcond
 
-FoxgloveError WebSocketServer::clearSession(std::optional<std::string_view> session_id
+FoxgloveError WebSocketServer::clearSession(
+  std::optional<std::string_view> session_id
 ) const noexcept {
   auto c_session_id = session_id
                         ? std::optional<foxglove_string>{{session_id->data(), session_id->size()}}
@@ -375,6 +376,21 @@ FoxgloveError WebSocketServer::publishStatus(
   auto c_id = id ? std::optional<foxglove_string>{{id->data(), id->size()}} : std::nullopt;
   auto error = foxglove_server_publish_status(
     impl_.get(),
+    static_cast<foxglove_server_status_level>(level),
+    {message.data(), message.size()},
+    c_id ? &*c_id : nullptr
+  );
+  return FoxgloveError(error);
+}
+
+FoxgloveError WebSocketServer::sendStatus(
+  uint32_t client_id, WebSocketServerStatusLevel level, std::string_view message,
+  std::optional<std::string_view> id
+) const noexcept {
+  auto c_id = id ? std::optional<foxglove_string>{{id->data(), id->size()}} : std::nullopt;
+  auto error = foxglove_server_send_status(
+    impl_.get(),
+    client_id,
     static_cast<foxglove_server_status_level>(level),
     {message.data(), message.size()},
     c_id ? &*c_id : nullptr

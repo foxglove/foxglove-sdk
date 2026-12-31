@@ -1,3 +1,4 @@
+use std::cell::OnceCell;
 use std::collections::HashMap;
 use std::sync::{Arc, Weak};
 use std::time::Duration;
@@ -6,9 +7,11 @@ use bytes::Bytes;
 use futures_util::StreamExt;
 use indexmap::IndexSet;
 use libwebrtc::video_source::{RtcVideoSource, native::NativeVideoSource};
-use livekit::options::{TrackPublishOptions, VideoCodec};
+use livekit::options::{TrackPublishOptions, VideoCodec, VideoEncoderBackend};
+use livekit::rtc_engine::lk_runtime::LkRuntime;
 use livekit::{
     ByteStreamReader, Room, StreamByteOptions,
+    data_stream::api::StreamError,
     id::{ParticipantIdentity, ParticipantSid},
 };
 use livekit::{StreamWriter, prelude::*};
@@ -22,9 +25,12 @@ use tracing::{debug, error, info, trace, warn};
 use crate::protocol::v2::DecodeError;
 use crate::protocol::v2::parameter::Parameter;
 use crate::protocol::v2::server::ParameterValues;
+use crate::remote_access::point_cloud_compression::{
+    PointCloudCompressionPolicy, resolve_point_cloud_compression,
+};
 use crate::remote_common::connection_graph::ConnectionGraph;
 use crate::remote_common::{
-    AnyClient,
+    AnyClient, ClientId,
     fetch_asset::AssetResponder,
     parameters::{GetParametersResponder, ParameterHandler, SetParametersResponder},
     service::{CallId, Service, ServiceId, ServiceMap},
@@ -38,7 +44,8 @@ use crate::{
         client::{self, ClientMessage},
         server::{
             AdvertiseServices, MessageData, Pong, RemoveStatus, ServerInfo, ServiceCallFailure,
-            Status, Unadvertise, UnadvertiseServices, advertise, advertise_services,
+            Status, Unadvertise, UnadvertiseServices, advertise,
+            advertise_schema_table::SchemaTable, advertise_services,
         },
     },
     remote_access::qos::{QosClassifier, Reliability},
@@ -56,10 +63,27 @@ use crate::{
 
 mod data_track;
 pub(super) use data_track::{DataTrack, OversizedDropReport};
+mod point_cloud_track;
+pub(super) use point_cloud_track::PointCloudPublisher;
 mod video_track;
 pub(super) use video_track::{
     VideoInputSchema, VideoMetadata, VideoPublisher, resolve_video_input_schema,
 };
+
+/// Whether a byte stream read error means the sender simply went away.
+///
+/// `UnexpectedEof` is a stream that ended mid-frame. `AbnormalEnd` is LiveKit
+/// aborting the reader because the sending participant disconnected, which is
+/// the routine outcome when a viewer closes its tab.
+fn is_expected_stream_end(e: &std::io::Error) -> bool {
+    if e.kind() == std::io::ErrorKind::UnexpectedEof {
+        return true;
+    }
+    matches!(
+        e.get_ref().and_then(|e| e.downcast_ref::<StreamError>()),
+        Some(StreamError::AbnormalEnd(_))
+    )
+}
 
 #[derive(Debug)]
 struct SessionStats {
@@ -72,15 +96,6 @@ const CONTROL_CHANNEL_TOPIC: &str = "control";
 const MESSAGE_FRAME_SIZE: usize = 5; // 1 byte opcode + u32 LE length
 const MAX_MESSAGE_SIZE: usize = 16 * 1024 * 1024; // 16 MiB
 
-/// Upper bound on `livekit::Room::close()`. The LiveKit SDK can hang
-/// indefinitely in its data-channel teardown path during room close.
-/// This is a source of sporadic test timeouts in both C++ and Rust integration tests.
-/// Tracked in #FLE-511 and reported to LiveKit.
-///
-/// The SFU eventually evicts the abandoned participant when its DTLS connection times out,
-/// and the `Room`'s `Drop` impl reclaims any local resources we abandon here.
-const ROOM_CLOSE_TIMEOUT: Duration = Duration::from_secs(5);
-
 pub(super) const DEFAULT_MESSAGE_BACKLOG_SIZE: usize = 1024;
 
 /// Idle period before clearing a channel's oversized-drop warning.
@@ -90,8 +105,16 @@ pub(super) const DEFAULT_MESSAGE_BACKLOG_SIZE: usize = 1024;
 const DROP_STATUS_QUIET_PERIOD: Duration =
     Duration::from_secs(2 * data_track::OVERSIZED_WARN_INTERVAL.as_secs());
 
-/// How often the drop-status sweeper checks for expired drop statuses.
-const DROP_STATUS_SWEEP_INTERVAL: Duration = Duration::from_secs(15);
+/// How often the warning sweeper checks for expired channel warnings.
+const WARNING_SWEEP_INTERVAL: Duration = Duration::from_secs(15);
+
+/// Interval between throttled point-cloud compression warnings for one channel.
+const COMPRESSION_WARN_INTERVAL: Duration = Duration::from_secs(30);
+
+/// Idle period before clearing a channel's compression warning. Longer than the report
+/// interval so a continuously-failing channel does not flap between warning and cleared.
+const COMPRESSION_WARN_QUIET_PERIOD: Duration =
+    Duration::from_secs(2 * COMPRESSION_WARN_INTERVAL.as_secs());
 
 /// Default per-message size limit for lossy data-track channels, in bytes.
 /// Messages larger than this are dropped before publish so one oversized channel
@@ -127,6 +150,29 @@ const DEFAULT_VIDEO_CODEC: VideoCodec = if cfg!(target_os = "macos") {
 } else {
     VideoCodec::H264
 };
+
+/// Whether `backend` cannot encode `codec` on this host, in which case libwebrtc falls back to
+/// another encoder.
+fn encoder_backend_unavailable(backend: VideoEncoderBackend, codec: VideoCodec) -> bool {
+    backend != VideoEncoderBackend::Auto
+        && !LkRuntime::instance()
+            .pc_factory()
+            .video_encoder_codecs(backend)
+            .contains(&codec.into())
+}
+
+/// Warns once per process if `backend` cannot encode `codec` on this host.
+fn warn_if_encoder_backend_unavailable(backend: VideoEncoderBackend, codec: VideoCodec) {
+    static WARNED: std::sync::Once = std::sync::Once::new();
+    if !WARNED.is_completed() && encoder_backend_unavailable(backend, codec) {
+        WARNED.call_once(|| {
+            warn!(
+                "video encoder backend {backend:?} cannot encode {codec:?} on this host, \
+                 falling back to another encoder"
+            );
+        });
+    }
+}
 
 /// The operation code for the message framing for protocol v2.
 /// Distinguishes between frames containing JSON messages vs binary messages.
@@ -167,6 +213,12 @@ pub(super) fn encode_binary_message<'a>(message: &impl BinaryMessage<'a>) -> Byt
 /// Stable per-channel id for the oversized-drop warning.
 fn drop_status_id(channel_id: ChannelId) -> String {
     format!("channel-drops-{}", u64::from(channel_id))
+}
+
+/// Stable per-channel id for the point-cloud compression warning, so repeats replace the
+/// previous status instead of stacking, and recovery/unadvertise can clear it.
+fn compression_status_id(channel_id: ChannelId) -> String {
+    format!("point-cloud-compression-{}", u64::from(channel_id))
 }
 
 /// Formats a byte count with binary units and trimmed decimal zeros.
@@ -215,16 +267,28 @@ struct ActiveDropStatus {
     report: OversizedDropReport,
 }
 
-/// Drains and returns the channels whose most recent drop report is at least
-/// `quiet_period` old, leaving fresher entries in place.
-fn drain_expired_drop_statuses(
-    statuses: &mut HashMap<ChannelId, ActiveDropStatus>,
+/// Latest point-cloud compression warning state for a channel.
+///
+/// Owned by the session (not the transcoding publisher), keyed per channel, so it
+/// outlives the publisher tasks that come and go with the subscriber count. `message` is
+/// the last warning text, retained to replay to a late subscriber.
+struct ActiveCompressionWarning {
+    last_report: std::time::Instant,
+    message: String,
+}
+
+/// Drains and returns the channels whose most recent report is at least `quiet_period`
+/// old, leaving fresher entries in place. `last_report` reads the timestamp from each
+/// entry, so this serves both the drop and compression warning maps.
+fn drain_expired_warnings<V>(
+    statuses: &mut HashMap<ChannelId, V>,
     now: std::time::Instant,
     quiet_period: Duration,
+    last_report: impl Fn(&V) -> std::time::Instant,
 ) -> Vec<ChannelId> {
     let mut expired = Vec::new();
     statuses.retain(|channel_id, status| {
-        if now.duration_since(status.last_report) >= quiet_period {
+        if now.duration_since(last_report(status)) >= quiet_period {
             expired.push(*channel_id);
             false
         } else {
@@ -262,8 +326,11 @@ fn build_advertise_services_msg(services: &[Arc<Service>]) -> Option<AdvertiseSe
 /// The Sink impl is at the RemoteAccessSession level (not per-participant)
 /// so that it can deliver messages via multi-cast to multiple participants.
 pub(super) struct RemoteAccessSession {
+    /// A weak reference to the Arc holding the session, handed to background tasks (e.g.
+    /// point-cloud publishers) that deliver messages back through the session.
+    weak_self: Weak<Self>,
     sink_id: SinkId,
-    room: Room,
+    room: Arc<Room>,
     context: Weak<Context>,
     remote_access_session_id: Option<String>,
     /// Channel-keyed session state: channels, subscriptions, video publishers,
@@ -312,10 +379,19 @@ pub(super) struct RemoteAccessSession {
     max_data_track_message_size: usize,
     /// Active oversized-drop warnings, keyed by channel.
     active_drop_statuses: parking_lot::Mutex<HashMap<ChannelId, ActiveDropStatus>>,
+    /// Active point-cloud compression warnings, keyed by channel. Owned here rather than
+    /// on the transcoding publisher so the warning has a single per-channel owner that
+    /// outlives the publisher tasks (which come and go with the subscriber count), and is
+    /// swept, replayed, and cleared exactly like [`Self::active_drop_statuses`].
+    active_compression_warnings: parking_lot::Mutex<HashMap<ChannelId, ActiveCompressionWarning>>,
     /// The preferred encoder backend applied to published video tracks.
     /// [`VideoEncoderBackend::Auto`](super::gateway::VideoEncoderBackend::Auto) leaves the
     /// choice to libwebrtc.
     video_encoder: super::gateway::VideoEncoderBackend,
+    /// The per-channel compression policy for transcoding `foxglove.PointCloud` channels
+    /// to `foxglove.CompressedPointCloud` before delivery to participants. `None` applies
+    /// the default: compress every compressible Lossy channel with the default options.
+    point_cloud_compression: Option<Arc<dyn PointCloudCompressionPolicy>>,
 }
 
 impl Sink for RemoteAccessSession {
@@ -346,6 +422,15 @@ impl Sink for RemoteAccessSession {
             // publisher handle is not cloneable out of the map.
             if let Some(publisher) = state.get_video_publisher(&channel_id) {
                 publisher.send(Bytes::copy_from_slice(msg), metadata.log_time);
+            }
+
+            // Point-cloud transcoding fully replaces the raw cloud: the compressed
+            // payload is delivered asynchronously by the publisher's background task,
+            // and the raw message is never sent. The publisher exists only while the
+            // channel has data subscribers, so this never encodes for an empty audience.
+            if let Some(publisher) = state.get_point_cloud_publisher(&channel_id) {
+                publisher.send(Bytes::copy_from_slice(msg), metadata.log_time);
+                return Ok(());
             }
 
             if !state.has_data_subscribers(&channel_id) {
@@ -412,16 +497,18 @@ impl Sink for RemoteAccessSession {
             for &ch in &filtered {
                 if advertised_ids.contains(&u64::from(ch.id())) {
                     state.insert_channel(ch);
-                    let video_schema =
-                        resolve_video_input_schema(ch, self.suppress_video_transcode.as_deref());
-                    if let Some(input_schema) = video_schema {
-                        state.insert_video_schema(ch.id(), input_schema);
-                    }
+                    // Classify QoS before compression/video decisions so Reliable can
+                    // auto-suppress compression, and video can force Lossy.
                     let mut qos = self
                         .qos_classifier
                         .as_ref()
                         .map(|c| c.classify(ch.descriptor()))
                         .unwrap_or_default();
+                    let video_schema =
+                        resolve_video_input_schema(ch, self.suppress_video_transcode.as_deref());
+                    if let Some(input_schema) = video_schema {
+                        state.insert_video_schema(ch.id(), input_schema);
+                    }
                     if video_schema.is_some() && qos.reliability == Reliability::Reliable {
                         warn!(
                             "Forcing QoS to Lossy for video channel {:?} (topic={}): \
@@ -431,6 +518,24 @@ impl Sink for RemoteAccessSession {
                         );
                         qos.reliability = Reliability::Lossy;
                     }
+                    if let Some(config) = resolve_point_cloud_compression(
+                        ch,
+                        self.point_cloud_compression.as_deref(),
+                        qos.reliability,
+                    ) {
+                        // Only record the configuration here: the transcoding publisher
+                        // is created once the channel gains its first data subscriber,
+                        // so encoding never runs for output nobody receives. Reliable
+                        // channels never reach this path (see resolve). The topic is
+                        // captured alongside the resolved config for viewer-facing warnings.
+                        state.insert_point_cloud_compression(
+                            ch.id(),
+                            super::channel_registry::PointCloudCompressionState {
+                                topic: ch.topic().to_string(),
+                                config,
+                            },
+                        );
+                    }
                     state.insert_qos_profile(ch.id(), qos);
                     if qos.reliability != Reliability::Reliable {
                         ids.push(ch.id());
@@ -438,10 +543,11 @@ impl Sink for RemoteAccessSession {
                 }
             }
             state.add_metadata_to_advertisement(&mut advertise_msg);
+            state.rewrite_point_cloud_advertisements(&mut advertise_msg);
             ids
         };
 
-        self.broadcast_control(encode_json_message(&advertise_msg));
+        self.broadcast_advertisement(&advertise_msg);
 
         // Eagerly publish a data track for each newly advertised channel.
         self.publish_data_tracks(&advertised_channel_ids);
@@ -479,6 +585,18 @@ impl Sink for RemoteAccessSession {
         self.broadcast_control(encode_json_message(&RemoveStatus::new([drop_status_id(
             channel_id,
         )])));
+
+        // Clear any point-cloud compression warning for the removed channel.
+        if self
+            .active_compression_warnings
+            .lock()
+            .remove(&channel_id)
+            .is_some()
+        {
+            self.broadcast_control(encode_json_message(&RemoveStatus::new([
+                compression_status_id(channel_id),
+            ])));
+        }
 
         // Fire on_unsubscribe callbacks for subscribers of the removed channel.
         if let Some(listener) = &self.listener {
@@ -520,15 +638,17 @@ pub(super) struct SessionParams {
     pub(super) device_wait_for_viewer: Option<Duration>,
     pub(super) video_codec_override: Option<VideoCodec>,
     pub(super) video_encoder: super::gateway::VideoEncoderBackend,
+    pub(super) point_cloud_compression: Option<Arc<dyn PointCloudCompressionPolicy>>,
 }
 
 impl RemoteAccessSession {
     pub(super) fn new(params: SessionParams) -> Arc<Self> {
         let (video_metadata_tx, video_metadata_rx) = tokio::sync::watch::channel(());
         let participant_registry = ParticipantRegistry::new(params.message_backlog_size);
-        Arc::new(Self {
+        Arc::new_cyclic(|_weak_self| Self {
+            weak_self: _weak_self.clone(),
             sink_id: SinkId::next(),
-            room: params.room,
+            room: Arc::new(params.room),
             context: params.context,
             remote_access_session_id: params.remote_access_session_id,
             channel_registry: RwLock::new(ChannelRegistry::new()),
@@ -556,7 +676,9 @@ impl RemoteAccessSession {
             video_codec_override: params.video_codec_override,
             max_data_track_message_size: params.max_data_track_message_size,
             active_drop_statuses: parking_lot::Mutex::new(HashMap::new()),
+            active_compression_warnings: parking_lot::Mutex::new(HashMap::new()),
             video_encoder: params.video_encoder,
+            point_cloud_compression: params.point_cloud_compression,
         })
     }
 
@@ -635,6 +757,102 @@ impl RemoteAccessSession {
         }
     }
 
+    /// Records and reports a point-cloud compression failure for a channel.
+    ///
+    /// The session owns the per-channel warning: it throttles the report to
+    /// [`COMPRESSION_WARN_INTERVAL`], publishes to current data subscribers (replaying to
+    /// late subscribers on subscribe), and clears it once failures stop (the sweeper) or
+    /// the channel is unadvertised ([`Sink::remove_channel`]). The transcoding publisher
+    /// holds no warning state of its own, so overlapping publisher generations across a
+    /// resubscribe can't fight over the channel's single status.
+    pub(super) fn report_compression_failure(&self, channel_id: ChannelId, message: String) {
+        // Resolve subscribers before touching the warning map. A report with no data
+        // subscribers means the publisher is being torn down — either the channel was
+        // unadvertised, or the last subscriber left while this failure was in flight in
+        // `spawn_blocking`. Recording it then would strand a warning for a channel with
+        // no publisher and no viewers until the sweeper's quiet period, replaying it to
+        // the next subscriber ahead of the fresh publisher's own verdict. A non-empty
+        // subscriber list also implies the channel is still advertised, so this subsumes
+        // the has-channel check.
+        let subscriber_sids = self
+            .channel_registry
+            .read()
+            .data_subscriber_sids(&channel_id);
+        if subscriber_sids.is_empty() {
+            return;
+        }
+
+        let now = std::time::Instant::now();
+        {
+            let mut warnings = self.active_compression_warnings.lock();
+            if warnings
+                .get(&channel_id)
+                .is_some_and(|w| now.duration_since(w.last_report) < COMPRESSION_WARN_INTERVAL)
+            {
+                // A warning is already live and was reported within the throttle window.
+                return;
+            }
+            warnings.insert(
+                channel_id,
+                ActiveCompressionWarning {
+                    last_report: now,
+                    message: message.clone(),
+                },
+            );
+        }
+
+        warn!("{message}");
+        let status = Status::warning(message).with_id(compression_status_id(channel_id));
+        let encoded = encode_json_message(&status);
+        for participant in self.participant_registry.resolve_sids(subscriber_sids) {
+            participant.send_control(encoded.clone());
+        }
+    }
+
+    /// Delivers a transcoded `foxglove.CompressedPointCloud` message to the channel's
+    /// current subscribers over the lossy data track.
+    ///
+    /// Called from the channel's background [`PointCloudPublisher`] task. Compression is
+    /// never enabled for Reliable channels (they deliver the raw cloud on the control
+    /// stream instead), so delivery always uses the data track. Mirrors the delivery
+    /// logic of [`Sink::log`], re-resolving subscribers at delivery time.
+    pub(super) fn deliver_transcoded_point_cloud(
+        &self,
+        channel_id: ChannelId,
+        msg: &[u8],
+        log_time: u64,
+    ) {
+        let metadata = Metadata { log_time };
+        let mut drop_report: Option<(OversizedDropReport, SmallVec<[ParticipantSid; 4]>)> = None;
+
+        {
+            let state = self.channel_registry.read();
+            if !state.has_data_subscribers(&channel_id) {
+                return;
+            }
+            if state.qos_profile(&channel_id).reliability == Reliability::Reliable {
+                // Publishers are never created for Reliable channels, so this is a bug;
+                // delivering anyway would send a compressed payload on a channel whose
+                // advertised schema is the raw `foxglove.PointCloud`. Drop the message
+                // (panicking in debug builds).
+                debug_assert!(false, "point-cloud publisher exists for Reliable channel");
+                return;
+            }
+            if let Some(track) = state.get_subscribed_data_track(&channel_id)
+                && let Err(report) = track.log(channel_id, msg, &metadata)
+            {
+                drop_report = Some((report, state.data_subscriber_sids(&channel_id)));
+            }
+        }
+
+        if let Some((report, subscriber_sids)) = drop_report {
+            let channel = self.channel_registry.read().get_channel(&channel_id);
+            if let Some(channel) = channel {
+                self.emit_drop_status(&channel, report, subscriber_sids);
+            }
+        }
+    }
+
     /// Enqueue a control plane message for all currently connected participants.
     /// If a participant's queue is full, a reset is requested for that participant.
     fn broadcast_control(&self, data: Bytes) {
@@ -660,36 +878,53 @@ impl RemoteAccessSession {
         }
     }
 
-    /// Auto-clears viewer-facing oversized-drop statuses once a channel has had
-    /// no drop reports for [`DROP_STATUS_QUIET_PERIOD`].
+    /// Auto-clears viewer-facing channel warnings once a channel has been idle for the
+    /// warning's quiet period: oversized-drop statuses after [`DROP_STATUS_QUIET_PERIOD`]
+    /// without a drop, and point-cloud compression warnings after
+    /// [`COMPRESSION_WARN_QUIET_PERIOD`] without a failure.
     ///
     /// Runs until the cancellation token fires.
-    pub(super) async fn run_drop_status_sweeper(session: Arc<Self>) {
-        let mut interval = tokio::time::interval(DROP_STATUS_SWEEP_INTERVAL);
+    pub(super) async fn run_channel_warning_sweeper(session: Arc<Self>) {
+        let mut interval = tokio::time::interval(WARNING_SWEEP_INTERVAL);
         interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
             tokio::select! {
                 biased;
                 () = session.cancellation_token.cancelled() => break,
                 _ = interval.tick() => {
-                    session.sweep_expired_drop_statuses(std::time::Instant::now());
+                    session.sweep_expired_warnings(std::time::Instant::now());
                 }
             }
         }
     }
 
-    /// Clears drop-status entries idle for at least [`DROP_STATUS_QUIET_PERIOD`].
-    fn sweep_expired_drop_statuses(&self, now: std::time::Instant) {
-        let expired = drain_expired_drop_statuses(
+    /// Clears channel-warning entries idle for at least their quiet period: oversized-drop
+    /// statuses and point-cloud compression warnings.
+    fn sweep_expired_warnings(&self, now: std::time::Instant) {
+        let expired_drops = drain_expired_warnings(
             &mut self.active_drop_statuses.lock(),
             now,
             DROP_STATUS_QUIET_PERIOD,
+            |status| status.last_report,
         );
-        if expired.is_empty() {
+        let mut ids: Vec<String> = expired_drops.iter().map(|id| drop_status_id(*id)).collect();
+
+        let expired_compression = drain_expired_warnings(
+            &mut self.active_compression_warnings.lock(),
+            now,
+            COMPRESSION_WARN_QUIET_PERIOD,
+            |warning| warning.last_report,
+        );
+        ids.extend(
+            expired_compression
+                .iter()
+                .map(|id| compression_status_id(*id)),
+        );
+
+        if ids.is_empty() {
             return;
         }
-        let remove = RemoveStatus::new(expired.iter().map(|id| drop_status_id(*id)));
-        self.broadcast_control(encode_json_message(&remove));
+        self.broadcast_control(encode_json_message(&RemoveStatus::new(ids)));
     }
 
     /// Cancel the session's `CancellationToken`, signaling all session-scoped
@@ -699,7 +934,7 @@ impl RemoteAccessSession {
     }
 
     /// Shut down the session: cancel every participant's flush-task, await
-    /// their completion, then close the LiveKit room.
+    /// their completion, then close the LiveKit room in the background.
     ///
     /// The caller must ensure that `handle_room_events` has stopped so no new
     /// `remove_participant` / `reset_participant` calls can race with us.
@@ -707,19 +942,23 @@ impl RemoteAccessSession {
         // Cancel flush-tasks and await them before tearing down the transport.
         // In-flight writes either complete or fail once `room.close()` runs.
         self.participant_registry.shutdown().await;
-        match tokio::time::timeout(ROOM_CLOSE_TIMEOUT, self.room.close()).await {
-            Ok(Ok(())) => {}
-            Ok(Err(e)) => error!(
-                remote_access_session_id = self.remote_access_session_id(),
-                error = %e,
-                "failed to close room: {e}",
-            ),
-            Err(_) => warn!(
-                remote_access_session_id = self.remote_access_session_id(),
-                timeout_secs = ROOM_CLOSE_TIMEOUT.as_secs(),
-                "livekit room close timed out; abandoning room teardown",
-            ),
-        }
+
+        // `Room::close()` has been seen hanging indefinitely, and `Room` has no `Drop` impl, so
+        // the close must run to completion rather than be cancelled. Nothing downstream depends
+        // on it finishing: a healthy close takes milliseconds, and if the old participant is
+        // still in the room when we reconnect, the SFU evicts it as a duplicate identity.
+        let room = self.room.clone();
+        let session_id = self.remote_access_session_id().map(str::to_string);
+        self.runtime.spawn(async move {
+            match room.close().await {
+                Ok(()) => info!(remote_access_session_id = session_id, "room closed"),
+                Err(e) => error!(
+                    remote_access_session_id = session_id,
+                    error = %e,
+                    "failed to close room: {e}",
+                ),
+            }
+        });
     }
 
     /// Read framed messages from a client byte stream on the control channel.
@@ -739,7 +978,13 @@ impl RemoteAccessSession {
             };
             match read_result {
                 Ok(_) => {}
-                Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => break,
+                Err(e) if is_expected_stream_end(&e) => {
+                    debug!(
+                        "byte stream for client {:?} ended: {:?}",
+                        participant_identity, e
+                    );
+                    break;
+                }
                 Err(e) => {
                     error!(
                         "Error reading from byte stream for client {:?}: {:?}",
@@ -768,7 +1013,13 @@ impl RemoteAccessSession {
             };
             match read_result {
                 Ok(_) => {}
-                Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => break,
+                Err(e) if is_expected_stream_end(&e) => {
+                    debug!(
+                        "byte stream for client {:?} ended: {:?}",
+                        participant_identity, e
+                    );
+                    break;
+                }
                 Err(e) => {
                     error!(
                         "Error reading from byte stream for client {:?}: {:?}",
@@ -954,6 +1205,11 @@ impl RemoteAccessSession {
             state.unsubscribe_video(participant.participant_sid(), &data_channel_ids);
         drop(state);
 
+        // Publishers must exist before `subscribe_channels` opens message flow to this
+        // sink: a message logged in between would find no publisher and be delivered as a
+        // raw `foxglove.PointCloud` on a channel advertised as `CompressedPointCloud`.
+        self.start_point_cloud_publishers(&subscribe_result.first_subscribed);
+
         if !subscribe_result.first_subscribed.is_empty()
             && let Some(context) = self.context.upgrade()
         {
@@ -995,6 +1251,24 @@ impl RemoteAccessSession {
                 }
             }
         }
+
+        // Replay active point-cloud compression warnings to new data subscribers, for the
+        // same timeliness reason as drop warnings above.
+        {
+            let warnings = self.active_compression_warnings.lock();
+            if !warnings.is_empty() {
+                for descriptor in &subscribe_result.newly_subscribed_descriptors {
+                    if !data_channel_ids.contains(&descriptor.id()) {
+                        continue;
+                    }
+                    if let Some(active) = warnings.get(&descriptor.id()) {
+                        let status = Status::warning(active.message.clone())
+                            .with_id(compression_status_id(descriptor.id()));
+                        participant.send_control(encode_json_message(&status));
+                    }
+                }
+            }
+        }
     }
 
     /// Unsubscribes the participant from the requested channels and notifies the listener.
@@ -1026,12 +1300,15 @@ impl RemoteAccessSession {
         }
 
         self.stop_video_tracks(&last_video_unsubscribed);
+        self.stop_point_cloud_publishers(&unsubscribe_result.last_unsubscribed);
 
         if !unsubscribe_result
             .actually_unsubscribed_descriptors
             .is_empty()
         {
-            // Clear warnings for channels this participant just stopped watching.
+            // Clear warnings for channels this participant just stopped watching. The
+            // map entry stays for any remaining subscribers; only this participant's copy
+            // of the status is removed.
             let statuses = self.active_drop_statuses.lock();
             let ids_to_clear: SmallVec<[ChannelId; 4]> = unsubscribe_result
                 .actually_unsubscribed_descriptors
@@ -1043,6 +1320,22 @@ impl RemoteAccessSession {
             if !ids_to_clear.is_empty() {
                 let remove = RemoveStatus::new(ids_to_clear.iter().map(|id| drop_status_id(*id)));
                 participant.send_control(encode_json_message(&remove));
+            }
+
+            {
+                let warnings = self.active_compression_warnings.lock();
+                let ids_to_clear: SmallVec<[ChannelId; 4]> = unsubscribe_result
+                    .actually_unsubscribed_descriptors
+                    .iter()
+                    .map(|descriptor| descriptor.id())
+                    .filter(|id| warnings.contains_key(id))
+                    .collect();
+                drop(warnings);
+                if !ids_to_clear.is_empty() {
+                    let remove =
+                        RemoveStatus::new(ids_to_clear.iter().map(|id| compression_status_id(*id)));
+                    participant.send_control(encode_json_message(&remove));
+                }
             }
 
             if let Some(listener) = &self.listener {
@@ -1197,11 +1490,10 @@ impl RemoteAccessSession {
         let stream = match self
             .room
             .local_participant()
-            .stream_bytes(StreamByteOptions {
-                topic: CONTROL_CHANNEL_TOPIC.to_string(),
-                destination_identities: vec![participant_id.clone()],
-                ..StreamByteOptions::default()
-            })
+            .stream_bytes(
+                StreamByteOptions::new_with_topic(CONTROL_CHANNEL_TOPIC)
+                    .with_destination_identity(participant_id.clone()),
+            )
             .await
         {
             Ok(s) => s,
@@ -1296,11 +1588,16 @@ impl RemoteAccessSession {
     /// `on_client_unadvertise` callbacks fire). This handles the case where
     /// LiveKit emits the reconnect's `ParticipantActive` *before* the
     /// prior instance's `ParticipantDisconnected`.
+    ///
+    /// `protocol_version` is the participant's validated remote access protocol version; it
+    /// selects whether channel advertisements carry inline schemas or a per-connection schema
+    /// table.
     pub(super) async fn add_participant(
         self: &Arc<Self>,
         participant_id: ParticipantIdentity,
         participant_sid: ParticipantSid,
         joined_at: i64,
+        protocol_version: &semver::Version,
     ) -> Result<(), Box<RemoteAccessError>> {
         // Gate on the registry *before* opening the stream: `stream_bytes`
         // is an RPC that should not be wasted on an already-registered
@@ -1330,11 +1627,10 @@ impl RemoteAccessSession {
         let stream = self
             .room
             .local_participant()
-            .stream_bytes(StreamByteOptions {
-                topic: CONTROL_CHANNEL_TOPIC.to_string(),
-                destination_identities: vec![participant_id.clone()],
-                ..StreamByteOptions::default()
-            })
+            .stream_bytes(
+                StreamByteOptions::new_with_topic(CONTROL_CHANNEL_TOPIC)
+                    .with_destination_identity(participant_id.clone()),
+            )
             .await
             .inspect_err(|e| {
                 error!("failed to open control stream for {participant_id}: {e:?}");
@@ -1345,8 +1641,14 @@ impl RemoteAccessSession {
         // participant's control-plane channel before inserting the
         // participant into state, so these are the first bytes the viewer
         // receives.
+        //
+        // The schema table used for the initial advertisement becomes the
+        // participant's table, so later advertisements only carry schemas it
+        // has not yet received.
+        let mut schema_table = protocol_version::supports_deduplicated_schemas(protocol_version)
+            .then(SchemaTable::default);
         let mut initial_messages = vec![encode_json_message(&self.server_info)];
-        initial_messages.extend(self.encode_channel_advertisements());
+        initial_messages.extend(self.encode_channel_advertisements(schema_table.as_mut()));
         initial_messages.extend(self.encode_service_advertisements());
 
         info!(
@@ -1361,6 +1663,7 @@ impl RemoteAccessSession {
             participant_id.clone(),
             participant_sid.clone(),
             joined_at,
+            schema_table,
             ParticipantWriter::Livekit(stream),
             &self.cancellation_token,
             initial_messages,
@@ -1427,6 +1730,7 @@ impl RemoteAccessSession {
         }
 
         self.stop_video_tracks(&removed.last_video_unsubscribed);
+        self.stop_point_cloud_publishers(&removed.last_unsubscribed);
 
         if !last_param_unsubscribed.is_empty()
             && let Some(listener) = &self.listener
@@ -1570,7 +1874,7 @@ impl RemoteAccessSession {
                     "participant active in room"
                 );
                 if let Err(e) = self
-                    .add_participant(participant_identity, sid, joined_at)
+                    .add_participant(participant_identity, sid, joined_at, &version)
                     .await
                 {
                     error!(remote_access_session_id, error = %e, "failed to add participant: {e}");
@@ -1842,7 +2146,10 @@ impl RemoteAccessSession {
             version = %version,
             "resetting participant after control-plane failure",
         );
-        if let Err(e) = self.add_participant(participant_id, sid, joined_at).await {
+        if let Err(e) = self
+            .add_participant(participant_id, sid, joined_at, &version)
+            .await
+        {
             error!(
                 remote_access_session_id,
                 error = %e,
@@ -1911,7 +2218,13 @@ impl RemoteAccessSession {
 
     /// Returns the currently-cached channel advertisements encoded as a single
     /// framed control-plane message, or `None` if no channels are advertised.
-    fn encode_channel_advertisements(&self) -> Option<Bytes> {
+    ///
+    /// With a `schema_table`, schemas are deduplicated against (and recorded in) the table;
+    /// otherwise they are inlined into each channel.
+    fn encode_channel_advertisements(
+        &self,
+        schema_table: Option<&mut SchemaTable>,
+    ) -> Option<Bytes> {
         let state = self.channel_registry.read();
         let msg = state.with_channels(|channels| {
             let msg = advertise::advertise_channels(channels.values());
@@ -1920,9 +2233,22 @@ impl RemoteAccessSession {
             }
             let mut msg = msg.into_owned();
             state.add_metadata_to_advertisement(&mut msg);
+            state.rewrite_point_cloud_advertisements(&mut msg);
             Some(msg)
         })??;
-        Some(encode_json_message(&msg))
+        match schema_table {
+            Some(schema_table) => Some(encode_json_message(&schema_table.deduplicate(&msg))),
+            None => Some(encode_json_message(&msg)),
+        }
+    }
+
+    /// Enqueue a channel advertisement for all currently connected participants, in the shape
+    /// each participant's protocol version accepts.
+    fn broadcast_advertisement(&self, advertise: &advertise::Advertise<'_>) {
+        let inline_encoded = OnceCell::new();
+        for participant in self.participant_registry.collect_participants() {
+            participant.send_advertisement(advertise, &inline_encoded);
+        }
     }
 
     /// Returns the currently-cached service advertisements encoded as a single
@@ -2263,6 +2589,21 @@ impl RemoteAccessSession {
         self.broadcast_control(encode_json_message(&status));
     }
 
+    /// Send a status message to the participant with the given client ID, if it is connected.
+    ///
+    /// This must not take `subscription_lock`, because listeners may call it from callbacks that
+    /// run while that lock is held, such as `on_client_advertise`.
+    pub(super) fn send_status(&self, client_id: ClientId, status: Status) {
+        let Some(participant) = self
+            .participant_registry
+            .get_participant_by_client_id(client_id)
+        else {
+            debug!("Client {client_id} not connected, dropping status message");
+            return;
+        };
+        participant.send_control(encode_json_message(&status));
+    }
+
     /// Remove status messages by ID from all connected participants.
     pub(super) fn remove_status(&self, status_ids: Vec<String>) {
         let message = RemoveStatus::new(status_ids);
@@ -2389,7 +2730,7 @@ impl RemoteAccessSession {
         };
 
         if let Some(Some(msg)) = advertise_msg {
-            self.broadcast_control(encode_json_message(&msg));
+            self.broadcast_advertisement(&msg);
         }
     }
 
@@ -2439,14 +2780,15 @@ impl RemoteAccessSession {
                 // We observed that nvenc aggressively enforces the target bitrate,
                 // and combined with simulcast results in very low quality video with compression artifacts.
                 let video_codec = session.video_codec_override.unwrap_or(DEFAULT_VIDEO_CODEC);
-                let video_encoder_backend = session.video_encoder;
+                let video_encoder_backend: VideoEncoderBackend = session.video_encoder.into();
                 debug!(
                     "publishing video track for channel {channel_id:?} with codec {video_codec:?} \
                      and preferred encoder backend {video_encoder_backend:?}"
                 );
+                warn_if_encoder_backend_unavailable(video_encoder_backend, video_codec);
                 let publish_options = TrackPublishOptions {
                     video_codec,
-                    video_encoder: video_encoder_backend.into(),
+                    video_encoder: video_encoder_backend,
                     simulcast: false,
                     ..Default::default()
                 };
@@ -2497,6 +2839,86 @@ impl RemoteAccessSession {
     fn stop_video_tracks(self: &Arc<Self>, last_unsubscribed: &[ChannelId]) {
         for &channel_id in last_unsubscribed {
             self.teardown_video_track(channel_id);
+        }
+    }
+
+    /// Creates point-cloud transcoding publishers for compression-enabled channels gaining
+    /// their first data subscriber.
+    ///
+    /// Publishers own a background task that Draco-encodes every logged cloud, so they
+    /// exist only while the channel has subscribers; see
+    /// [`Self::stop_point_cloud_publishers`]. Channels without compression enabled are
+    /// skipped.
+    ///
+    /// Caller must hold `subscription_lock`.
+    fn start_point_cloud_publishers(self: &Arc<Self>, first_subscribed: &[ChannelId]) {
+        if first_subscribed.is_empty() {
+            return;
+        }
+        let mut state = self.channel_registry.write();
+        for &channel_id in first_subscribed {
+            // The compression state carries the topic and resolved config, so no second
+            // (fallible) channel lookup is needed here.
+            let Some((topic, config)) = state
+                .get_point_cloud_compression(&channel_id)
+                .map(|compression| (compression.topic.clone(), compression.config))
+            else {
+                continue;
+            };
+            state.insert_point_cloud_publisher(
+                channel_id,
+                Arc::new(PointCloudPublisher::new(
+                    &self.runtime,
+                    self.weak_self.clone(),
+                    channel_id,
+                    topic,
+                    config,
+                )),
+            );
+        }
+    }
+
+    /// Drops the point-cloud transcoding publishers for channels losing their last data
+    /// subscriber, terminating their background transcoding tasks. The compression
+    /// configuration (and the advertised `foxglove.CompressedPointCloud` schema) persists
+    /// for the lifetime of the channel.
+    ///
+    /// Any active compression warning is cleared too: unlike an oversized-drop status
+    /// (which tracks the channel's persistent data track), a compression warning is
+    /// produced by the publisher being torn down here. Keeping it would replay a warning
+    /// from a dead publisher generation to the next subscriber before the fresh publisher
+    /// has encoded anything — and leave a resolved failure showing until the sweeper's
+    /// quiet period elapses. If the cloud still can't be compressed, the fresh publisher
+    /// re-warns on its first failure (the throttle entry is gone too).
+    ///
+    /// Called on both explicit unsubscribe and participant disconnect, so it is the common
+    /// point tying the warning's lifetime to the publisher's.
+    ///
+    /// Caller must hold `subscription_lock`.
+    fn stop_point_cloud_publishers(&self, last_unsubscribed: &[ChannelId]) {
+        if last_unsubscribed.is_empty() {
+            return;
+        }
+        {
+            let mut state = self.channel_registry.write();
+            for &channel_id in last_unsubscribed {
+                state.remove_point_cloud_publisher(&channel_id);
+            }
+        }
+        // Drop each torn-down channel's warning, then retract it (broadcast reaches the
+        // last subscriber, who just left; other participants no-op). Collect under the
+        // lock and broadcast after releasing it.
+        let cleared: SmallVec<[ChannelId; 4]> = {
+            let mut warnings = self.active_compression_warnings.lock();
+            last_unsubscribed
+                .iter()
+                .copied()
+                .filter(|id| warnings.remove(id).is_some())
+                .collect()
+        };
+        if !cleared.is_empty() {
+            let remove = RemoveStatus::new(cleared.iter().map(|id| compression_status_id(*id)));
+            self.broadcast_control(encode_json_message(&remove));
         }
     }
 
@@ -2563,7 +2985,50 @@ mod tests {
         AssetHandler, AsyncAssetHandlerFn, BlockingAssetHandlerFn,
     };
 
+    #[test]
+    fn encoder_backend_unavailable_for_codec_it_cannot_encode() {
+        // Software encoders never produce H.265, and always produce VP8.
+        assert!(encoder_backend_unavailable(
+            VideoEncoderBackend::Software,
+            VideoCodec::H265
+        ));
+        assert!(!encoder_backend_unavailable(
+            VideoEncoderBackend::Software,
+            VideoCodec::VP8
+        ));
+        assert!(!encoder_backend_unavailable(
+            VideoEncoderBackend::Auto,
+            VideoCodec::H265
+        ));
+    }
+
+    /// Exercises the same wrapping the reader does: `StreamError` boxed into an
+    /// `io::Error` by `handle_byte_stream_from_client`, then classified.
+    #[test]
+    fn test_is_expected_stream_end() {
+        let abnormal =
+            std::io::Error::other(StreamError::AbnormalEnd("participant left".to_string()));
+        assert!(is_expected_stream_end(&abnormal));
+
+        let eof = std::io::Error::from(std::io::ErrorKind::UnexpectedEof);
+        assert!(is_expected_stream_end(&eof));
+
+        // Other stream errors are still genuine failures worth logging loudly.
+        let bad_header = std::io::Error::other(StreamError::InvalidHeader);
+        assert!(!is_expected_stream_end(&bad_header));
+
+        let reset = std::io::Error::from(std::io::ErrorKind::ConnectionReset);
+        assert!(!is_expected_stream_end(&reset));
+    }
+
     fn make_participant_with_rx(name: &str) -> (Arc<Participant>, flume::Receiver<Bytes>) {
+        make_participant_with_schema_table(name, None)
+    }
+
+    fn make_participant_with_schema_table(
+        name: &str,
+        schema_table: Option<SchemaTable>,
+    ) -> (Arc<Participant>, flume::Receiver<Bytes>) {
         use std::sync::atomic::{AtomicUsize, Ordering};
         static COUNTER: AtomicUsize = AtomicUsize::new(0);
         let n = COUNTER.fetch_add(1, Ordering::Relaxed);
@@ -2576,6 +3041,7 @@ mod tests {
         let participant = Arc::new(Participant::new(
             identity,
             sid,
+            schema_table,
             tx,
             pending_resets,
             reset_notify,
@@ -2798,6 +3264,7 @@ mod tests {
             ParticipantIdentity("test".to_string()),
             test_sid("flush-test"),
             0,
+            None,
             ParticipantWriter::Test(writer.clone()),
             DEFAULT_MESSAGE_BACKLOG_SIZE,
             pending_resets,
@@ -2896,6 +3363,7 @@ mod tests {
             ParticipantIdentity("test-viewer".to_string()),
             sid.clone(),
             0,
+            None,
             ParticipantWriter::Test(writer),
             DEFAULT_MESSAGE_BACKLOG_SIZE,
             pending_resets.clone(),
@@ -2936,6 +3404,7 @@ mod tests {
         let participant = Participant::new(
             ParticipantIdentity("alice".to_string()),
             crate::remote_access::participant::test_sid("alice"),
+            None,
             tx,
             pending_resets,
             reset_notify,
@@ -2984,6 +3453,137 @@ mod tests {
         let len = u32::from_le_bytes([bytes[1], bytes[2], bytes[3], bytes[4]]) as usize;
         let payload = &bytes[5..5 + len];
         serde_json::from_slice(payload).expect("failed to decode control msg payload")
+    }
+
+    // ---- channel advertisement tests ----
+
+    use crate::protocol::common::schema::Schema as ProtocolSchema;
+    use crate::protocol::v2::server::{Advertise, AdvertiseWithSchemaTable};
+
+    /// Decode a framed JSON control message (see [`recv_json`]) as an inline advertisement.
+    fn recv_advertise(rx: &flume::Receiver<Bytes>) -> Advertise<'static> {
+        let bytes = rx.try_recv().expect("expected control message");
+        decode_advertise(&bytes)
+    }
+
+    fn decode_advertise(bytes: &Bytes) -> Advertise<'static> {
+        let (opcode, payload) = split_json_frame(bytes);
+        assert_eq!(opcode, 1, "expected JSON opcode (1), got {opcode}");
+        serde_json::from_slice::<Advertise>(payload)
+            .expect("failed to decode advertise")
+            .into_owned()
+    }
+
+    /// Decode a framed JSON control message (see [`recv_json`]) as a deduplicated advertisement.
+    fn recv_advertise_schema_table(
+        rx: &flume::Receiver<Bytes>,
+    ) -> AdvertiseWithSchemaTable<'static> {
+        let bytes = rx.try_recv().expect("expected control message");
+        let (opcode, payload) = split_json_frame(&bytes);
+        assert_eq!(opcode, 1, "expected JSON opcode (1), got {opcode}");
+        serde_json::from_slice::<AdvertiseWithSchemaTable>(payload)
+            .expect("failed to decode advertise")
+            .into_owned()
+    }
+
+    fn split_json_frame(bytes: &[u8]) -> (u8, &[u8]) {
+        let len = u32::from_le_bytes([bytes[1], bytes[2], bytes[3], bytes[4]]) as usize;
+        (bytes[0], &bytes[5..5 + len])
+    }
+
+    fn inline_advertisement(
+        channels: &[(u64, &'static str, Option<Schema>)],
+    ) -> Advertise<'static> {
+        Advertise::new(channels.iter().map(|(id, topic, schema)| {
+            let mut builder = advertise::Channel::builder(*id, *topic, "json");
+            if let Some(schema) = schema {
+                builder = builder.with_schema(ProtocolSchema::new(
+                    schema.name.clone(),
+                    schema.encoding.clone(),
+                    schema.data.clone(),
+                ));
+            }
+            builder.build().unwrap()
+        }))
+    }
+
+    #[test]
+    fn send_advertisement_inlines_schemas_without_schema_table() {
+        let (participant, rx) = make_participant_with_rx("alice");
+        let schema = Schema::new("A", "jsonschema", b"{}");
+        let advertise = inline_advertisement(&[(1, "/a", Some(schema))]);
+
+        let inline_encoded = OnceCell::new();
+        participant.send_advertisement(&advertise, &inline_encoded);
+
+        // The pre-encoded inline form is what gets queued, byte for byte.
+        let msg = rx.try_recv().unwrap();
+        assert_eq!(msg, encode_json_message(&advertise));
+        assert_eq!(inline_encoded.get(), Some(&msg));
+        let parsed = decode_advertise(&msg);
+        assert_eq!(parsed.channels[0].schema_name, "A");
+        assert_eq!(parsed.channels[0].schema, "{}");
+    }
+
+    #[test]
+    fn send_advertisement_deduplicates_schemas_per_participant() {
+        let (alice, alice_rx) =
+            make_participant_with_schema_table("alice", Some(SchemaTable::default()));
+        let (bob, bob_rx) = make_participant_with_schema_table("bob", Some(SchemaTable::default()));
+        let (carol, carol_rx) = make_participant_with_rx("carol");
+        let schema_a = Schema::new("A", "jsonschema", b"{}");
+        let schema_b = Schema::new("B", "jsonschema", b"{}");
+
+        // First broadcast: Alice receives the schema table; Carol receives inline schemas.
+        let first = inline_advertisement(&[
+            (1, "/a1", Some(schema_a.clone())),
+            (2, "/a2", Some(schema_a.clone())),
+            (3, "/none", None),
+        ]);
+        let inline_encoded = OnceCell::new();
+        for participant in [&alice, &carol] {
+            participant.send_advertisement(&first, &inline_encoded);
+        }
+        let msg = recv_advertise_schema_table(&alice_rx);
+        assert_eq!(msg.schemas.len(), 1);
+        assert_eq!(msg.schemas[0].id, 1);
+        assert_eq!(msg.schemas[0].name, "A");
+        let ids: Vec<_> = msg.channels.iter().map(|c| c.schema_id).collect();
+        assert_eq!(ids, [Some(1), Some(1), None]);
+        let msg = recv_advertise(&carol_rx);
+        assert_eq!(msg.channels[0].schema_name, "A");
+
+        // Second broadcast: Alice only receives the new schema; Bob, who joined later with his
+        // own table, receives both schemas with IDs allocated from 1 on his connection.
+        let second = inline_advertisement(&[
+            (4, "/a3", Some(schema_a.clone())),
+            (5, "/b", Some(schema_b.clone())),
+        ]);
+        let inline_encoded = OnceCell::new();
+        for participant in [&alice, &bob] {
+            participant.send_advertisement(&second, &inline_encoded);
+        }
+        let msg = recv_advertise_schema_table(&alice_rx);
+        assert_eq!(msg.schemas.len(), 1);
+        assert_eq!(msg.schemas[0].id, 2);
+        assert_eq!(msg.schemas[0].name, "B");
+        let ids: Vec<_> = msg.channels.iter().map(|c| c.schema_id).collect();
+        assert_eq!(ids, [Some(1), Some(2)]);
+
+        let msg = recv_advertise_schema_table(&bob_rx);
+        let mut names: Vec<_> = msg
+            .schemas
+            .iter()
+            .map(|s| (s.id, s.name.as_ref()))
+            .collect();
+        names.sort();
+        assert_eq!(names, [(1, "A"), (2, "B")]);
+        let ids: Vec<_> = msg.channels.iter().map(|c| c.schema_id).collect();
+        assert_eq!(ids, [Some(1), Some(2)]);
+
+        // No inline encoding was needed for this broadcast.
+        assert!(inline_encoded.get().is_none());
+        assert!(carol_rx.try_recv().is_err());
     }
 
     #[test]
@@ -3119,7 +3719,7 @@ mod tests {
             (fresh, active_drop_status(now - Duration::from_secs(30))),
         ]);
 
-        let expired = drain_expired_drop_statuses(&mut statuses, now, quiet);
+        let expired = drain_expired_warnings(&mut statuses, now, quiet, |s| s.last_report);
 
         assert_eq!(expired, vec![stale]);
         assert!(
@@ -3139,7 +3739,7 @@ mod tests {
         let fresh = ChannelId::new(9);
         let mut statuses = HashMap::from([(fresh, active_drop_status(now))]);
 
-        let expired = drain_expired_drop_statuses(&mut statuses, now, quiet);
+        let expired = drain_expired_warnings(&mut statuses, now, quiet, |s| s.last_report);
 
         assert!(expired.is_empty());
         assert_eq!(statuses.len(), 1);

@@ -23,7 +23,9 @@ use sysinfo::{
 use tokio::task::JoinHandle;
 use tokio::time::MissedTickBehavior;
 
-use crate::{Channel, ChannelBuilder, Context, Encode, Schema, runtime::get_runtime_handle};
+use crate::{
+    Channel, ChannelBuilder, ChannelId, Context, Encode, Schema, runtime::get_runtime_handle,
+};
 
 /// The default topic the [`SystemInfoPublisher`] publishes to.
 pub const DEFAULT_SYSINFO_TOPIC: &str = "/sysinfo";
@@ -284,8 +286,11 @@ impl SystemInfoPublisher {
             .context(&context)
             .build::<SystemInfo>();
 
+        let channel_id = channel.id();
+
         SystemInfoHandle {
             inner: get_runtime_handle().spawn(run_publisher(channel, refresh_interval)),
+            channel_id,
         }
     }
 }
@@ -300,9 +305,22 @@ impl SystemInfoPublisher {
 #[derive(Debug)]
 pub struct SystemInfoHandle {
     inner: JoinHandle<()>,
+    channel_id: ChannelId,
 }
 
 impl SystemInfoHandle {
+    /// Returns the ID of the channel the publisher logs to.
+    ///
+    /// The publisher sources this channel's data itself, so an application that reacts to
+    /// channel subscriptions (for example, to start an upstream data source on demand) can use
+    /// this ID to recognize subscriptions that need no action.
+    ///
+    /// The ID remains stable after the publisher is aborted, but no longer refers to an open
+    /// channel.
+    pub fn channel_id(&self) -> ChannelId {
+        self.channel_id
+    }
+
     /// Aborts the publisher's background task.
     ///
     /// The task is signaled to stop at the next `.await` point. After calling
@@ -337,8 +355,8 @@ async fn run_publisher(channel: Channel<SystemInfo>, refresh_interval: Duration)
     let num_cpus = u32::try_from(system.cpus().len()).unwrap_or(u32::MAX);
 
     let process_refresh = ProcessRefreshKind::nothing().with_cpu().with_memory();
-    // Prime the per-process and global CPU usage; the first reading is always 0
-    // since it relies on diffs between consecutive samples.
+    // Prime the per-process and global CPU usage, which are computed from diffs
+    // between consecutive samples.
     system.refresh_processes_specifics(ProcessesToUpdate::Some(&[pid]), false, process_refresh);
     system.refresh_cpu_specifics(cpu_refresh);
 
@@ -495,6 +513,22 @@ mod tests {
         tokio::time::timeout(Duration::from_secs(2), handle)
             .await
             .expect("publisher should exit after abort");
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn handle_reports_channel_id() {
+        let ctx = Context::new();
+        let handle = SystemInfoPublisher::new()
+            .context(&ctx)
+            .topic("/custom/sysinfo")
+            .start();
+
+        let channel = ctx
+            .get_channel_by_topic("/custom/sysinfo")
+            .expect("publisher registers its channel before start() returns");
+        assert_eq!(handle.channel_id(), channel.id());
+
+        handle.abort();
     }
 
     #[test]

@@ -311,6 +311,29 @@
 //! # }
 //! ```
 //!
+//! #### Build requirements
+//!
+//! On Linux, the `remote-access` feature requires clang 21 or later to build. The WebRTC
+//! bindings compile against the copy of libc++ bundled with the prebuilt WebRTC library, which
+//! only supports recent versions of clang. Set `CC=clang CXX=clang++` with clang 21 on `PATH`; on
+//! Ubuntu, clang 21 is available from [apt.llvm.org](https://apt.llvm.org). With GCC or an older
+//! clang, the build fails in the `webrtc-sys` build script with an error that names the compiler
+//! it found.
+//!
+//! On macOS, binaries that enable `remote-access` must be linked with `-ObjC`, because the
+//! prebuilt WebRTC library defines Objective-C category methods that the linker otherwise drops.
+//! Without it, the binary aborts at startup with an `unrecognized selector` exception. Cargo does
+//! not forward a dependency's linker arguments to your binary, so add the flag to your project's
+//! `.cargo/config.toml`:
+//!
+//! ```toml
+//! [target.'cfg(target_os = "macos")']
+//! rustflags = ["-C", "link-arg=-ObjC"]
+//! ```
+//!
+//! Cargo ignores this setting when `RUSTFLAGS` is set. In that case, emit
+//! `cargo:rustc-link-arg=-ObjC` from your crate's build script.
+//!
 //! #### NVENC hardware acceleration
 //!
 //! When available, NVIDIA NVENC is used to accelerate H.264 video encoding for the remote
@@ -342,7 +365,13 @@
 //!   choices.
 //! - `lz4`: enables support for the LZ4 compression algorithm for mcap files. Enabled by default.
 //! - `remote-access`: enables the remote access gateway for live visualization and teleop via
-//!   WebRTC. Requires a crypto backend; `aws-lc-rs` is enabled by default.
+//!   WebRTC. Requires a crypto backend; `aws-lc-rs` is enabled by default. Also enables
+//!   [Draco](https://google.github.io/draco/) point-cloud compression: the
+//!   [`draco`][mod@crate::draco] encoding module, and the gateway's transparent compression of
+//!   `foxglove.PointCloud` channels that uses it — on by default and configurable per channel
+//!   via the gateway builder. JSON- and FlatBuffer-encoded `foxglove.PointCloud` and
+//!   CDR-encoded ROS 2 `sensor_msgs/msg/PointCloud2` and ROS 1 `sensor_msgs/PointCloud2`
+//!   channels are supported inputs too.
 //! - `require-cuda`: opts into a build-time check that `cuda.h` is present on targets where
 //!   webrtc-sys would build NVENC support. Requires `remote-access` to also be enabled.
 //!   See [NVENC hardware acceleration](#nvenc-hardware-acceleration).
@@ -356,6 +385,9 @@
 //!   version.
 //! - `websocket`: enables the WebSocket server and client for live visualization. Enabled by
 //!   default.
+//! - `websocket-tls`: enables TLS (`wss://`) for the WebSocket server via
+//!   `WebSocketServer::tls`. Requires `websocket` and a crypto backend; see
+//!   [Crypto backend](#crypto-backend).
 //! - `zstd`: enables support for the zstd compression algorithm for mcap files. Enabled by
 //!   default.
 //!
@@ -451,6 +483,16 @@ pub use remote_data_loader_backend as data_provider;
 #[cfg(feature = "img2yuv-core")]
 #[allow(unused)]
 mod img2yuv;
+
+// `remote-access` implies `img2yuv` today, but the point-cloud decoders must keep these
+// wire helpers even if the video pipeline is ever carved out of remote access.
+#[cfg(any(feature = "img2yuv-ros1", feature = "remote-access"))]
+mod ros1;
+#[cfg(any(feature = "img2yuv-ros2", feature = "remote-access"))]
+mod ros2;
+
+#[cfg(feature = "remote-access")]
+pub mod draco;
 
 pub use app_url::AppUrl;
 // Re-export bytes crate for convenience when implementing the `Encode` trait

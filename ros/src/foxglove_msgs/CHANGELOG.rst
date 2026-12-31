@@ -2,6 +2,34 @@
 Changelog for package foxglove_msgs
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+3.7.1 (2026-12-15)
+------------------
+* Version bump for foxglove_bridge 3.7.1 release
+
+3.7.0 (2026-12-01)
+------------------
+* Add ``FLOAT16`` to the ``PackedElementField`` numeric types
+
+3.6.3 (2026-10-21)
+------------------
+* Version bump for foxglove_bridge 3.6.3 release
+
+3.6.2 (2026-10-16)
+------------------
+* Version bump for foxglove_bridge 3.6.2 release
+
+3.6.1 (2026-10-13)
+------------------
+* Version bump for foxglove_bridge 3.6.1 release
+
+3.6.0 (2026-09-28)
+------------------
+* Document G.711 formats for RawAudio and G.726 formats for CompressedAudio
+
+3.5.0 (2026-08-25)
+------------------
+* Version bump for foxglove_bridge 3.5.0 release
+
 3.4.3 (2026-07-22)
 ------------------
 * Add Event schema

@@ -157,7 +157,7 @@ void declareParameters(rclcpp::Node* node) {
     "List of regular expressions (ECMAScript) of whitelisted client-published topic names.";
   clientTopicWhiteListDescription.read_only = true;
   node->declare_parameter(PARAM_CLIENT_TOPIC_WHITELIST, std::vector<std::string>({".*"}),
-                          paramWhiteListDescription);
+                          clientTopicWhiteListDescription);
 
   auto includeHiddenDescription = rcl_interfaces::msg::ParameterDescriptor{};
   includeHiddenDescription.name = PARAM_INCLUDE_HIDDEN;
@@ -185,7 +185,7 @@ void declareParameters(rclcpp::Node* node) {
     std::vector<std::string>(
       {"^package://(?:[-\\w%]+/"
        ")*[-\\w%.]+\\.(?:dae|fbx|glb|gltf|jpeg|jpg|mtl|obj|png|stl|tif|tiff|urdf|webp|xacro)$"}),
-    paramWhiteListDescription);
+    assetUriAllowlistDescription);
 
   auto ignUnresponsiveParamNodes = rcl_interfaces::msg::ParameterDescriptor{};
   ignUnresponsiveParamNodes.name = PARAM_IGN_UNRESPONSIVE_PARAM_NODES;
@@ -314,6 +314,56 @@ void declareParameters(rclcpp::Node* node) {
   node->declare_parameter(PARAM_VIDEO_TRANSCODE_TOPIC_DENYLIST,
                           std::vector<std::string>({DEFAULT_VIDEO_TRANSCODE_TOPIC_DENYLIST}),
                           videoTranscodeTopicDenylistDescription);
+
+  auto pointCloudCompressionTopicDenylistDescription = rcl_interfaces::msg::ParameterDescriptor{};
+  pointCloudCompressionTopicDenylistDescription.name = PARAM_POINT_CLOUD_COMPRESSION_TOPIC_DENYLIST;
+  pointCloudCompressionTopicDenylistDescription.type =
+    rcl_interfaces::msg::ParameterType::PARAMETER_STRING_ARRAY;
+  pointCloudCompressionTopicDenylistDescription.description =
+    "List of regular expressions (ECMAScript) of topic names delivered with their original "
+    "schema over remote access instead of being transparently Draco-compressed. Use this for "
+    "point cloud topics whose exact values or point order must be preserved, since the default "
+    "compression is lossy. Defaults to empty (all compressible point cloud topics are "
+    "compressed).";
+  pointCloudCompressionTopicDenylistDescription.read_only = true;
+  node->declare_parameter(PARAM_POINT_CLOUD_COMPRESSION_TOPIC_DENYLIST, std::vector<std::string>(),
+                          pointCloudCompressionTopicDenylistDescription);
+
+  auto pointCloudCompressionQuantizationBitsDescription =
+    rcl_interfaces::msg::ParameterDescriptor{};
+  pointCloudCompressionQuantizationBitsDescription.name =
+    PARAM_POINT_CLOUD_COMPRESSION_QUANTIZATION_BITS;
+  pointCloudCompressionQuantizationBitsDescription.type =
+    rcl_interfaces::msg::ParameterType::PARAMETER_INTEGER;
+  pointCloudCompressionQuantizationBitsDescription.description =
+    "Quantization bits for point cloud positions when they are transparently Draco-compressed "
+    "over remote access. Fewer bits compress smaller but quantize coarser; the default of 12 "
+    "matches the SDK default. Use 'point_cloud_compression_topic_denylist' to opt topics out of "
+    "compression entirely.";
+  pointCloudCompressionQuantizationBitsDescription.read_only = true;
+  pointCloudCompressionQuantizationBitsDescription.integer_range.resize(1);
+  pointCloudCompressionQuantizationBitsDescription.integer_range[0].from_value = 1;
+  // Matches foxglove::DracoEncodeOptions::kMaxQuantizationBits; the reference Draco decoder
+  // rejects larger values.
+  pointCloudCompressionQuantizationBitsDescription.integer_range[0].to_value = 30;
+  pointCloudCompressionQuantizationBitsDescription.integer_range[0].step = 1;
+  node->declare_parameter(PARAM_POINT_CLOUD_COMPRESSION_QUANTIZATION_BITS,
+                          DEFAULT_POINT_CLOUD_COMPRESSION_QUANTIZATION_BITS,
+                          pointCloudCompressionQuantizationBitsDescription);
+
+  auto pointCloudCompressionMethodDescription = rcl_interfaces::msg::ParameterDescriptor{};
+  pointCloudCompressionMethodDescription.name = PARAM_POINT_CLOUD_COMPRESSION_METHOD;
+  pointCloudCompressionMethodDescription.type =
+    rcl_interfaces::msg::ParameterType::PARAMETER_STRING;
+  pointCloudCompressionMethodDescription.description =
+    "Draco encoding method for point clouds that are transparently compressed over remote "
+    "access: 'kd-tree' (the default) for the best compression ratio, or 'sequential' to "
+    "preserve point order, at a lower compression ratio. Float64 fields are narrowed to float32 "
+    "under both methods.";
+  pointCloudCompressionMethodDescription.read_only = true;
+  node->declare_parameter(PARAM_POINT_CLOUD_COMPRESSION_METHOD,
+                          DEFAULT_POINT_CLOUD_COMPRESSION_METHOD,
+                          pointCloudCompressionMethodDescription);
 }
 
 std::vector<std::regex> parseRegexStrings(rclcpp::Node* node,

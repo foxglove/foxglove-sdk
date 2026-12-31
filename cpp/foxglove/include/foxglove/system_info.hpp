@@ -6,6 +6,7 @@
 #include <foxglove/expected.hpp>
 
 #include <chrono>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
@@ -88,12 +89,22 @@ public:
   /// publisher to stop when this object goes out of scope, call stop() explicitly.
   FoxgloveError stop() noexcept;
 
+  /// @brief Get the ID of the channel the publisher logs to.
+  ///
+  /// The publisher sources this channel's data itself, so an application that reacts to
+  /// channel subscriptions (for example, to start an upstream data source on demand) can use
+  /// this ID to recognize subscriptions that need no action.
+  ///
+  /// The ID remains stable after stop(), but no longer refers to an open channel.
+  [[nodiscard]] uint64_t channelId() const noexcept;
+
 private:
   explicit SystemInfoPublisher(foxglove_system_info_publisher* impl);
 
   std::unique_ptr<
     foxglove_system_info_publisher, foxglove_error (*)(foxglove_system_info_publisher*)>
     impl_;
+  uint64_t channel_id_;
 };
 
 }  // namespace foxglove

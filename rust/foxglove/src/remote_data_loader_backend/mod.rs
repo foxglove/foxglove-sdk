@@ -30,6 +30,7 @@
 //!
 //! let manifest = Manifest {
 //!     name: Some("Flight ABC123".into()),
+//!     metadata: None,
 //!     sources: vec![DataSource::Streamed(source)],
 //! };
 //! ```
@@ -148,6 +149,10 @@ mod tests {
 
         let manifest = Manifest {
             name: Some("Test Source".into()),
+            metadata: Some(vec![MetadataRecord {
+                name: "Camera".into(),
+                metadata: [("calibrated".into(), "true".into())].into(),
+            }]),
             sources: vec![DataSource::Streamed(source)],
         };
 

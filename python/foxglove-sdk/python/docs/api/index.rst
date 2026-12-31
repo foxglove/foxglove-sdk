@@ -130,7 +130,7 @@ foxglove.remote_access
 .. Enums are excluded and manually documented, since pyo3 only emulates them. (https://github.com/PyO3/pyo3/issues/2887)
 .. automodule:: foxglove.remote_access
    :members:
-   :exclude-members: Capability, RemoteAccessConnectionStatus, VideoEncoderBackend, MessageSchema, Parameter, ParameterType, ParameterValue, Service, ServiceRequest, ServiceSchema, StatusLevel
+   :exclude-members: Capability, DracoMethod, RemoteAccessConnectionStatus, VideoEncoderBackend, MessageSchema, Parameter, ParameterType, ParameterValue, Service, ServiceRequest, ServiceSchema, StatusLevel
 
 
 Enums
@@ -185,7 +185,8 @@ Enums
    The preferred backend for encoding published video tracks.
 
    This is a gateway-wide preference applied to every published video track. If the requested
-   backend is unavailable on the host, the SDK falls back to another compatible encoder.
+   backend is unavailable on the host, the SDK logs a warning and falls back to another
+   compatible encoder.
 
    .. py:data:: Auto
 
@@ -210,6 +211,22 @@ Enums
    .. py:data:: VideoToolbox
 
       Prefer VideoToolbox on Apple platforms when available.
+
+
+.. py:enum:: DracoMethod
+
+   Draco point-cloud encoding method, selected with
+   :py:class:`~foxglove.remote_access.DracoEncodeOptions`. Quantization applies to positions
+   and every float32 field under both methods, and integer fields are copied losslessly under
+   both; the methods differ in point order and compression ratio.
+
+   .. py:data:: KdTree
+
+      kd-tree encoding: the best compression ratios, but points are reordered. The default.
+
+   .. py:data:: Sequential
+
+      Sequential encoding: preserves point order, at a lower compression ratio.
 
 
 foxglove.websocket
@@ -298,3 +315,49 @@ Used with the playback control feature during live visualization. Requires the
    .. py:data:: Ended
 
       The end of the available data has been reached.
+
+
+foxglove.datasets
+-----------------
+
+.. Constructors are excluded. The SDK creates most of these objects, and DatasetSplit documents its arguments on the class.
+.. automodule:: foxglove.datasets
+   :members:
+   :exclude-members: __init__, __new__
+
+
+foxglove.datasets.ray
+---------------------
+
+.. automodule:: foxglove.datasets.ray
+   :members:
+
+
+foxglove.datasets.torch
+-----------------------
+
+.. TorchDataset is created by read_dataset, so its constructor is excluded.
+.. automodule:: foxglove.datasets.torch
+   :members:
+   :show-inheritance:
+   :exclude-members: __init__, __new__
+
+
+foxglove.datasets.video
+-----------------------
+
+.. automodule:: foxglove.datasets.video
+   :members:
+   :show-inheritance:
+
+
+foxglove.client (foxglove-client package)
+-----------------------------------------
+
+``foxglove.client`` is the Python client for the Foxglove API. It is published separately from the
+SDK, as the `foxglove-client <https://pypi.org/project/foxglove-client/>`__ package.
+
+.. toctree::
+   :maxdepth: 1
+
+   Dataset, episode, data coverage, and custom property methods <./client>

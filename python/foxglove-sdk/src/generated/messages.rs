@@ -119,6 +119,7 @@ pub(crate) enum PackedElementFieldNumericType {
     Int32 = 6,
     Float32 = 7,
     Float64 = 8,
+    Float16 = 9,
 }
 
 #[pymethods]
@@ -135,6 +136,7 @@ impl PackedElementFieldNumericType {
             Self::Int32 => "Int32",
             Self::Float32 => "Float32",
             Self::Float64 => "Float64",
+            Self::Float16 => "Float16",
         }
     }
 
@@ -150,6 +152,7 @@ impl PackedElementFieldNumericType {
             Self::Int32 => 6,
             Self::Float32 => 7,
             Self::Float64 => 8,
+            Self::Float16 => 9,
         }
     }
 }
@@ -564,14 +567,24 @@ impl From<Color> for foxglove::messages::Color {
 /// :param timestamp: Timestamp of the start of the audio chunk
 /// :param data: Compressed audio data. Packet duration is determined by the codec during encoding. Messages should generally contain approximately 20 ms of audio.
 ///     
-///     - `opus`
+///     For each `format` value, the `data` field contains compressed audio data serialized as follows:
+///     
+///     - `opus`:
 ///       - Each message must contain a complete raw Opus packet, without Ogg, WebM, or other container framing, as described in `RFC 6716 section 3 <https://datatracker.ietf.org/doc/html/rfc6716#section-3>`__.
 ///       - Each packet contains all information necessary for decoding, and may be decoded at any sample rate supported by Opus (8, 12, 16, 24, or 48 kHz).
 ///       - A single raw Opus packet represents mono or stereo audio; multichannel Opus requires multistream or container metadata and is not supported by this schema.
-///     - `mp4a.40.2`
+///     - `mp4a.40.2`:
 ///       - Each message must contain a complete MPEG-4 AAC-LC ADTS frame, including the ADTS header, as described in section 1.A.3.2 of ISO/IEC 14496-3:2019.
 ///       - The ADTS header supplies stream parameters such as sample rate and channel configuration.
-/// :param format: Audio format. Values supported by Foxglove are `opus` for raw Opus packets and `mp4a.40.2` for AAC-LC ADTS frames.
+///     - `g726-16`, `g726-24`, `g726-32`, and `g726-40`:
+///       - Each message must contain raw G.726 codewords without WAV, RTP, or other container framing. Codewords may not span messages.
+///       - Audio is mono at 8 kHz. The suffix specifies the bitrate in kbps and therefore the number of bits per sample: 2, 3, 4, or 5 respectively.
+///       - Codewords are packed beginning with the least-significant bit, as described in `RFC 3551 section 4.5.4 <https://www.rfc-editor.org/rfc/rfc3551.html#section-4.5.4>`__.
+///       - Codewords may cross octet boundaries. To keep every codeword within one message, the message length must be a multiple of 1, 3, 1, or 5 octets for `g726-16`, `g726-24`, `g726-32`, and `g726-40` respectively, holding 4, 8, 2, or 8 codewords.
+///       - Messages form a continuous encoded stream and preserve G.726 predictor and quantizer state across message boundaries.
+///     - `aal2-g726-16`, `aal2-g726-24`, `aal2-g726-32`, and `aal2-g726-40`:
+///       - These formats have the same requirements as the corresponding `g726-*` formats, except codewords use the opposite bit-packing order specified for AAL2.
+/// :param format: Format of the audio data. See the `data` field description for supported values. Consumers may support a subset of these formats.
 ///
 /// See https://docs.foxglove.dev/docs/visualization/message-schemas/compressed-audio
 #[pyclass(from_py_object, module = "foxglove.messages")]
@@ -3127,10 +3140,22 @@ impl From<Quaternion> for foxglove::messages::Quaternion {
 /// A single block of an audio bitstream
 ///
 /// :param timestamp: Timestamp of the start of the audio block
-/// :param data: Audio data. The samples in the data must be interleaved and little-endian
-/// :param format: Audio format. Only 'pcm-s16' is currently supported
-/// :param sample_rate: Sample rate in Hz
-/// :param number_of_channels: Number of channels in the audio block
+/// :param data: Raw audio data without WAV, container, or RTP headers. Samples must be interleaved. Multibyte samples must be little-endian.
+///     
+///     For each `format` value, the `data` field contains audio sample data serialized as follows:
+///     
+///     - `pcm-s16`:
+///       - Each sample is a signed 16-bit PCM value.
+///       - The byte length must be divisible by `2 * number_of_channels` so the block contains complete sample frames.
+///     - `g711-alaw`:
+///       - Each byte is one G.711 A-law encoded sample.
+///       - The byte length must be divisible by `number_of_channels` so the block contains complete sample frames.
+///     - `g711-ulaw`:
+///       - Each byte is one G.711 mu-law encoded sample.
+///       - The byte length must be divisible by `number_of_channels` so the block contains complete sample frames.
+/// :param format: Format of the audio data. See the `data` field description for supported values. Consumers may support a subset of these formats.
+/// :param sample_rate: Sample rate in Hz. This must be greater than zero.
+/// :param number_of_channels: Number of channels in the audio block. This must be greater than zero.
 ///
 /// See https://docs.foxglove.dev/docs/visualization/message-schemas/raw-audio
 #[pyclass(from_py_object, module = "foxglove.messages")]
@@ -3336,11 +3361,9 @@ impl From<RawImage> for foxglove::messages::RawImage {
 
 /// A robot description used to visualize an articulated 3D model. The description defines its own coordinate frames; the pose of each link is determined by the transform tree or by `foxglove.JointStates` messages.
 ///
-/// :param url: URL pointing to the robot description file. One of `url` or `data` should be non-empty. Relative resources referenced by the description, such as meshes, are resolved against this URL.
-/// :param data: Embedded robot description. One of `url` or `data` should be non-empty. Because an embedded description has no location to resolve against, any resources it references, such as meshes, must use absolute URLs.
-/// :param format: Robot description format.
-///     
-///     Supported values: `urdf` (`Unified Robot Description Format <https://wiki.ros.org/urdf/XML>`__).
+/// :param url: URL pointing to the robot description file. Exactly one of `url` or `data` must be non-empty. Relative resource paths in the description, such as mesh paths, are resolved against this URL.
+/// :param data: Embedded robot description. Exactly one of `url` or `data` must be non-empty. Embedded descriptions have no base URL. Use absolute URLs or resource URIs that the viewer can resolve independently.
+/// :param format: Required format for both `url` and `data`. Use `urdf` ([Unified Robot Description Format](https://wiki.ros.org/urdf/XML)) for a UTF-8 URDF. An empty value is invalid. The format is never inferred from the URL.
 ///
 /// See https://docs.foxglove.dev/docs/visualization/message-schemas/robot-description
 #[pyclass(from_py_object, module = "foxglove.messages")]

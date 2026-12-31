@@ -3,6 +3,8 @@
 #![warn(unsafe_attr_outside_unsafe)]
 
 #[cfg(test)]
+mod test_alloc;
+#[cfg(test)]
 mod tests;
 
 use std::{ffi::c_char, mem::ManuallyDrop};
@@ -44,6 +46,15 @@ mod system_info;
 
 #[cfg(not(target_family = "wasm"))]
 pub use server::*;
+
+// The compression types live in the feature-gated `gateway` module, but stay exported at
+// the crate root (like the `server::*` types) since C constructs them across the FFI
+// boundary; without a public path, their variants trip the dead-code lint.
+#[cfg(feature = "remote-access")]
+pub use gateway::{
+    FoxgloveDracoEncodeOptions, FoxgloveDracoMethod, FoxglovePointCloudCompression,
+    FoxglovePointCloudCompressionMode,
+};
 
 #[cfg(not(target_family = "wasm"))]
 pub use channel::*;

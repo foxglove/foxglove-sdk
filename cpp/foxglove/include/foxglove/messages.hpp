@@ -407,7 +407,10 @@ struct CompressedAudio {
   /// @brief Compressed audio data. Packet duration is determined by the codec during encoding.
   /// Messages should generally contain approximately 20 ms of audio.
   ///
-  /// - `opus`
+  /// For each `format` value, the `data` field contains compressed audio data serialized as
+  /// follows:
+  ///
+  /// - `opus`:
   ///   - Each message must contain a complete raw Opus packet, without Ogg, WebM, or other
   ///   container framing, as described in [RFC 6716 section
   ///   3](https://datatracker.ietf.org/doc/html/rfc6716#section-3).
@@ -415,14 +418,29 @@ struct CompressedAudio {
   ///   sample rate supported by Opus (8, 12, 16, 24, or 48 kHz).
   ///   - A single raw Opus packet represents mono or stereo audio; multichannel Opus requires
   ///   multistream or container metadata and is not supported by this schema.
-  /// - `mp4a.40.2`
+  /// - `mp4a.40.2`:
   ///   - Each message must contain a complete MPEG-4 AAC-LC ADTS frame, including the ADTS header,
   ///   as described in section 1.A.3.2 of ISO/IEC 14496-3:2019.
   ///   - The ADTS header supplies stream parameters such as sample rate and channel configuration.
+  /// - `g726-16`, `g726-24`, `g726-32`, and `g726-40`:
+  ///   - Each message must contain raw G.726 codewords without WAV, RTP, or other container
+  ///   framing. Codewords may not span messages.
+  ///   - Audio is mono at 8 kHz. The suffix specifies the bitrate in kbps and therefore the number
+  ///   of bits per sample: 2, 3, 4, or 5 respectively.
+  ///   - Codewords are packed beginning with the least-significant bit, as described in [RFC 3551
+  ///   section 4.5.4](https://www.rfc-editor.org/rfc/rfc3551.html#section-4.5.4).
+  ///   - Codewords may cross octet boundaries. To keep every codeword within one message, the
+  ///   message length must be a multiple of 1, 3, 1, or 5 octets for `g726-16`, `g726-24`,
+  ///   `g726-32`, and `g726-40` respectively, holding 4, 8, 2, or 8 codewords.
+  ///   - Messages form a continuous encoded stream and preserve G.726 predictor and quantizer state
+  ///   across message boundaries.
+  /// - `aal2-g726-16`, `aal2-g726-24`, `aal2-g726-32`, and `aal2-g726-40`:
+  ///   - These formats have the same requirements as the corresponding `g726-*` formats, except
+  ///   codewords use the opposite bit-packing order specified for AAL2.
   std::vector<std::byte> data;
 
-  /// @brief Audio format. Values supported by Foxglove are `opus` for raw Opus packets and
-  /// `mp4a.40.2` for AAC-LC ADTS frames.
+  /// @brief Format of the audio data. See the `data` field description for supported values.
+  /// Consumers may support a subset of these formats.
   std::string format;
 
   /// @brief Encoded the CompressedAudio as protobuf to the provided buffer.
@@ -849,6 +867,8 @@ struct PackedElementField {
     FLOAT32 = 7,
     /// @brief 64-bit floating-point number
     FLOAT64 = 8,
+    /// @brief 16-bit floating-point number (IEEE 754 half precision)
+    FLOAT16 = 9,
   };
   /// @brief Name of the field
   std::string name;
@@ -2003,16 +2023,33 @@ struct RawAudio {
   /// @brief Timestamp of the start of the audio block
   std::optional<Timestamp> timestamp;
 
-  /// @brief Audio data. The samples in the data must be interleaved and little-endian
+  /// @brief Raw audio data without WAV, container, or RTP headers. Samples must be interleaved.
+  /// Multibyte samples must be little-endian.
+  ///
+  /// For each `format` value, the `data` field contains audio sample data serialized as follows:
+  ///
+  /// - `pcm-s16`:
+  ///   - Each sample is a signed 16-bit PCM value.
+  ///   - The byte length must be divisible by `2 * number_of_channels` so the block contains
+  ///   complete sample frames.
+  /// - `g711-alaw`:
+  ///   - Each byte is one G.711 A-law encoded sample.
+  ///   - The byte length must be divisible by `number_of_channels` so the block contains complete
+  ///   sample frames.
+  /// - `g711-ulaw`:
+  ///   - Each byte is one G.711 mu-law encoded sample.
+  ///   - The byte length must be divisible by `number_of_channels` so the block contains complete
+  ///   sample frames.
   std::vector<std::byte> data;
 
-  /// @brief Audio format. Only 'pcm-s16' is currently supported
+  /// @brief Format of the audio data. See the `data` field description for supported values.
+  /// Consumers may support a subset of these formats.
   std::string format;
 
-  /// @brief Sample rate in Hz
+  /// @brief Sample rate in Hz. This must be greater than zero.
   uint32_t sample_rate = 0;
 
-  /// @brief Number of channels in the audio block
+  /// @brief Number of channels in the audio block. This must be greater than zero.
   uint32_t number_of_channels = 0;
 
   /// @brief Encoded the RawAudio as protobuf to the provided buffer.
@@ -2160,19 +2197,19 @@ struct RawImage {
 /// its own coordinate frames; the pose of each link is determined by the transform tree or by
 /// `foxglove.JointStates` messages.
 struct RobotDescription {
-  /// @brief URL pointing to the robot description file. One of `url` or `data` should be non-empty.
-  /// Relative resources referenced by the description, such as meshes, are resolved against this
-  /// URL.
+  /// @brief URL pointing to the robot description file. Exactly one of `url` or `data` must be
+  /// non-empty. Relative resource paths in the description, such as mesh paths, are resolved
+  /// against this URL.
   std::string url;
 
-  /// @brief Embedded robot description. One of `url` or `data` should be non-empty. Because an
-  /// embedded description has no location to resolve against, any resources it references, such as
-  /// meshes, must use absolute URLs.
+  /// @brief Embedded robot description. Exactly one of `url` or `data` must be non-empty. Embedded
+  /// descriptions have no base URL. Use absolute URLs or resource URIs that the viewer can resolve
+  /// independently.
   std::vector<std::byte> data;
 
-  /// @brief Robot description format.
-  ///
-  /// Supported values: `urdf` ([Unified Robot Description Format](https://wiki.ros.org/urdf/XML)).
+  /// @brief Required format for both `url` and `data`. Use `urdf` ([Unified Robot Description
+  /// Format](https://wiki.ros.org/urdf/XML)) for a UTF-8 URDF. An empty value is invalid. The
+  /// format is never inferred from the URL.
   std::string format;
 
   /// @brief Encoded the RobotDescription as protobuf to the provided buffer.
@@ -2658,8 +2695,8 @@ public:
   }
 
   CompressedPointCloudChannel(const CompressedPointCloudChannel& other) noexcept = delete;
-  CompressedPointCloudChannel& operator=(const CompressedPointCloudChannel& other
-  ) noexcept = delete;
+  CompressedPointCloudChannel& operator=(const CompressedPointCloudChannel& other) noexcept =
+    delete;
   /// @brief Default move constructor.
   CompressedPointCloudChannel(CompressedPointCloudChannel&& other) noexcept = default;
   /// @brief Default move assignment.
@@ -5339,8 +5376,8 @@ public:
   }
 
   TriangleListPrimitiveChannel(const TriangleListPrimitiveChannel& other) noexcept = delete;
-  TriangleListPrimitiveChannel& operator=(const TriangleListPrimitiveChannel& other
-  ) noexcept = delete;
+  TriangleListPrimitiveChannel& operator=(const TriangleListPrimitiveChannel& other) noexcept =
+    delete;
   /// @brief Default move constructor.
   TriangleListPrimitiveChannel(TriangleListPrimitiveChannel&& other) noexcept = default;
   /// @brief Default move assignment.

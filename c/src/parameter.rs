@@ -1080,7 +1080,7 @@ impl FoxgloveParameterValueArray {
         // SAFETY: We're consuming the underlying values, so don't drop self.
         let this = ManuallyDrop::new(self);
         // SAFETY: The raw parts are maintained correctly.
-        let vec = unsafe { Vec::from_raw_parts(this.values.cast_mut(), this.len, this.len) };
+        let vec = unsafe { Vec::from_raw_parts(this.values.cast_mut(), this.len, this.capacity) };
         vec.into_iter()
             .map(FoxgloveParameterValue::into_native)
             .collect()

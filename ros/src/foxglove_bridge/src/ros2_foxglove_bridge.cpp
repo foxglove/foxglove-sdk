@@ -11,6 +11,7 @@
 #include <rclcpp/version.h>
 #include <resource_retriever/retriever.hpp>
 
+#include <foxglove_bridge/cdr_serializer.hpp>
 #include <foxglove_bridge/ros2_foxglove_bridge.hpp>
 #include <foxglove_bridge/utils.hpp>
 #include <foxglove_bridge/version.hpp>
@@ -75,6 +76,20 @@ inline std::optional<foxglove::VideoEncoderBackend> parseVideoEncoderBackend(std
   }
   return std::nullopt;
 }
+
+// Parses a Draco point cloud encoding method name (case-insensitively). Returns std::nullopt
+// for an unrecognized value so the caller can warn and leave the SDK default in place.
+inline std::optional<foxglove::DracoMethod> parseDracoMethod(std::string value) {
+  std::transform(value.begin(), value.end(), value.begin(), [](unsigned char c) {
+    return static_cast<char>(std::tolower(c));
+  });
+  if (value == "kd-tree") {
+    return foxglove::DracoMethod::KdTree;
+  } else if (value == "sequential") {
+    return foxglove::DracoMethod::Sequential;
+  }
+  return std::nullopt;
+}
 #endif
 
 inline std::vector<std::byte> readFile(const std::string& filepath) {
@@ -126,6 +141,11 @@ private:
 };
 #endif
 
+// ID of the error status sent for a rejected client channel, used to remove it on unadvertise.
+inline std::string rejectedClientChannelStatusId(ClientId clientId, ChannelId channelId) {
+  return "client-publish-rejected:" + std::to_string(clientId) + ":" + std::to_string(channelId);
+}
+
 }  // namespace
 
 using namespace std::chrono_literals;
@@ -167,7 +187,7 @@ FoxgloveBridge::FoxgloveBridge(const rclcpp::NodeOptions& options)
   const auto capabilities = this->get_parameter(PARAM_CAPABILITIES).as_string_array();
   const auto clientTopicWhiteList =
     this->get_parameter(PARAM_CLIENT_TOPIC_WHITELIST).as_string_array();
-  const auto clientTopicWhiteListPatterns = parseRegexStrings(this, clientTopicWhiteList);
+  _clientTopicWhitelistPatterns = parseRegexStrings(this, clientTopicWhiteList);
   _includeHidden = this->get_parameter(PARAM_INCLUDE_HIDDEN).as_bool();
   const auto assetUriAllowlist = this->get_parameter(PARAM_ASSET_URI_ALLOWLIST).as_string_array();
   _assetUriAllowlistPatterns = parseRegexStrings(this, assetUriAllowlist);
@@ -277,11 +297,15 @@ FoxgloveBridge::FoxgloveBridge(const rclcpp::NodeOptions& options)
     sysinfoOptions.topic = this->get_parameter(PARAM_SYSINFO_TOPIC).as_string();
     sysinfoOptions.refresh_interval =
       std::chrono::milliseconds(this->get_parameter(PARAM_SYSINFO_REFRESH_INTERVAL).as_int());
+    // Hold the subscriptions lock while the channel is created and recorded, so that a client
+    // can't subscribe to it before the bridge knows it doesn't proxy a ROS topic.
+    std::lock_guard<std::mutex> lock(_subscriptionsMutex);
     auto maybeSysinfo = foxglove::SystemInfoPublisher::create(std::move(sysinfoOptions));
     if (!maybeSysinfo.has_value()) {
       RCLCPP_WARN(this->get_logger(), "Couldn't start system info publisher: %s",
                   foxglove::strerror(maybeSysinfo.error()));
     } else {
+      _nonRosChannelIds.insert(maybeSysinfo.value().channelId());
       _sysinfoPublisher =
         std::make_unique<foxglove::SystemInfoPublisher>(std::move(maybeSysinfo.value()));
     }
@@ -397,6 +421,22 @@ FoxgloveBridge::FoxgloveBridge(const rclcpp::NodeOptions& options)
       this, this->get_parameter(PARAM_VIDEO_TRANSCODE_TOPIC_DENYLIST).as_string_array());
     gatewayOptions.suppress_video_transcode =
       std::bind(&FoxgloveBridge::shouldSuppressRemoteAccessVideoTranscode, this, _1);
+    _pointCloudCompressionTopicDenyPatterns = parseRegexStrings(
+      this, this->get_parameter(PARAM_POINT_CLOUD_COMPRESSION_TOPIC_DENYLIST).as_string_array());
+    // In range by declaration: the parameter descriptor constrains it to 1..30.
+    _pointCloudCompressionQuantizationBits = static_cast<uint8_t>(
+      this->get_parameter(PARAM_POINT_CLOUD_COMPRESSION_QUANTIZATION_BITS).as_int());
+    const auto pointCloudCompressionMethod =
+      this->get_parameter(PARAM_POINT_CLOUD_COMPRESSION_METHOD).as_string();
+    if (const auto method = parseDracoMethod(pointCloudCompressionMethod)) {
+      _pointCloudCompressionMethod = *method;
+    } else {
+      RCLCPP_WARN(this->get_logger(),
+                  "Ignoring invalid %s value \"%s\"; expected one of: kd-tree, sequential",
+                  PARAM_POINT_CLOUD_COMPRESSION_METHOD, pointCloudCompressionMethod.c_str());
+    }
+    gatewayOptions.point_cloud_compression =
+      std::bind(&FoxgloveBridge::selectRemoteAccessPointCloudCompression, this, _1);
 
     if (hasCapability(_capabilities, foxglove::WebSocketServerCapabilities::ClientPublish)) {
       gatewayOptions.callbacks.onClientAdvertise =
@@ -950,6 +990,11 @@ void FoxgloveBridge::createOrIncrementSubscription(ChannelId channelId, ClientId
 void FoxgloveBridge::createOrIncrementSubscriptionLocked(ChannelId channelId, ClientId clientId,
                                                          bool isGateway,
                                                          std::optional<SinkId> sinkId) {
+  if (_nonRosChannelIds.count(channelId) != 0) {
+    // Doesn't proxy a ROS topic, so there is no ROS subscription to create.
+    return;
+  }
+
   auto channelIt = _channels.find(channelId);
   if (channelIt == _channels.end()) {
     RCLCPP_ERROR(this->get_logger(), "received subscribe request for unknown channel: %" PRIu64,
@@ -1037,6 +1082,11 @@ void FoxgloveBridge::removeOrDecrementSubscription(ChannelId channelId, ClientId
 
 void FoxgloveBridge::removeOrDecrementSubscriptionLocked(ChannelId channelId, ClientId clientId,
                                                          bool isGateway) {
+  if (_nonRosChannelIds.count(channelId) != 0) {
+    // Doesn't proxy a ROS topic, so there is no ROS subscription to release.
+    return;
+  }
+
   auto subIt = _subscriptions.find(channelId);
   if (subIt == _subscriptions.end()) {
     RCLCPP_ERROR(this->get_logger(),
@@ -1060,6 +1110,51 @@ void FoxgloveBridge::removeOrDecrementSubscriptionLocked(ChannelId channelId, Cl
                 static_cast<uint64_t>(channelId));
     _subscriptions.erase(subIt);
   }
+}
+
+bool FoxgloveBridge::admitClientChannel(ClientTransport transport, ClientId clientId,
+                                        ChannelId channelId, const std::string& topicName) {
+  // Match the name the publisher would be created on, so that relative or remapped names can't
+  // slip past the patterns.
+  const auto resolvedTopicName = this->get_node_topics_interface()->resolve_topic_name(topicName);
+  if (matchesRegex(resolvedTopicName, _clientTopicWhitelistPatterns)) {
+    return true;
+  }
+
+  // The client-facing status must not reveal the parameter or its patterns; details go to the log.
+  const std::string statusMessage =
+    "Publishing to topic '" + resolvedTopicName + "' is not permitted";
+  const std::string statusId = rejectedClientChannelStatusId(clientId, channelId);
+  const ChannelAndClientId key = {channelId, clientId};
+  const char* logPrefix = "";
+  auto statusError = foxglove::FoxgloveError::Ok;
+  switch (transport) {
+    case ClientTransport::WebSocket:
+      statusError = _server->sendStatus(clientId, foxglove::WebSocketServerStatusLevel::Error,
+                                        statusMessage, std::string_view(statusId));
+      _rejectedClientChannels.insert(key);
+      break;
+#ifdef FOXGLOVE_REMOTE_ACCESS
+    case ClientTransport::Gateway:
+      logPrefix = "Gateway: ";
+      statusError = _gateway->sendStatus(clientId, foxglove::RemoteAccessStatusLevel::Error,
+                                         statusMessage, std::string_view(statusId));
+      _gatewayRejectedClientChannels.insert(key);
+      break;
+#endif
+  }
+
+  RCLCPP_WARN(this->get_logger(),
+              "%sRejected advertisement of channel %" PRIu64
+              " on \"%s\" from client %u: the topic does not match %s. Messages on this "
+              "channel will be dropped.",
+              logPrefix, static_cast<uint64_t>(channelId), resolvedTopicName.c_str(), clientId,
+              PARAM_CLIENT_TOPIC_WHITELIST);
+  if (statusError != foxglove::FoxgloveError::Ok) {
+    RCLCPP_WARN(this->get_logger(), "%sFailed to send status to client %u: %s", logPrefix, clientId,
+                foxglove::strerror(statusError));
+  }
+  return false;
 }
 
 ClientAdvertisement FoxgloveBridge::createClientPublisher(const std::string& topicName,
@@ -1139,7 +1234,7 @@ void FoxgloveBridge::publishClientData(const ClientAdvertisement& ad, const std:
     if (!ad.jsonParser) {
       throw std::runtime_error("no JSON parser found for schema \"" + ad.topicType + "\"");
     }
-    thread_local RosMsgParser::ROS2_Serializer serializer;
+    thread_local CdrSerializer serializer;
     serializer.reset();
     const std::string jsonMessage(reinterpret_cast<const char*>(data), dataLen);
     ad.jsonParser->serializeFromJson(jsonMessage, &serializer);
@@ -1170,6 +1265,9 @@ void FoxgloveBridge::clientAdvertise(ClientId clientId, const foxglove::ClientCh
   }
 
   try {
+    if (!admitClientChannel(ClientTransport::WebSocket, clientId, channel.id, topicName)) {
+      return;
+    }
     auto ad =
       createClientPublisher(topicName, topicType, encoding, channel.schema, channel.schema_len);
     RCLCPP_INFO(this->get_logger(),
@@ -1189,6 +1287,12 @@ void FoxgloveBridge::clientUnadvertise(ClientId clientId, ChannelId clientChanne
 
   auto it = _clientAdvertisedTopics.find(key);
   if (it == _clientAdvertisedTopics.end()) {
+    if (_rejectedClientChannels.erase(key) > 0) {
+      // removeStatus broadcasts, but the ID is unique to this client's channel.
+      const std::string statusId = rejectedClientChannelStatusId(clientId, clientChannelId);
+      (void)_server->removeStatus({std::string_view(statusId)});
+      return;
+    }
     throw ClientChannelError("Ignoring client unadvertisement from client ID " +
                              std::to_string(clientId) + " for unknown channel " +
                              std::to_string(clientChannelId));
@@ -1219,6 +1323,9 @@ void FoxgloveBridge::clientMessage(ClientId clientId, ChannelId clientChannelId,
 
     auto it = _clientAdvertisedTopics.find(key);
     if (it == _clientAdvertisedTopics.end()) {
+      if (_rejectedClientChannels.count(key) > 0) {
+        return;
+      }
       throw ClientChannelError("Dropping client message from client ID " +
                                std::to_string(clientId) + " for unknown channel " +
                                std::to_string(clientChannelId) +
@@ -1643,6 +1750,18 @@ bool FoxgloveBridge::shouldSuppressRemoteAccessVideoTranscode(
               topic.c_str());
   return true;
 }
+
+foxglove::PointCloudCompression FoxgloveBridge::selectRemoteAccessPointCloudCompression(
+  const foxglove::ChannelDescriptor& channel) {
+  const std::string topic(channel.topic());
+  if (!matchesRegex(topic, _pointCloudCompressionTopicDenyPatterns)) {
+    return foxglove::PointCloudCompression::withDraco(
+      {_pointCloudCompressionQuantizationBits, _pointCloudCompressionMethod});
+  }
+  RCLCPP_INFO(this->get_logger(), "Delivering topic \"%s\" unmodified (no point cloud compression)",
+              topic.c_str());
+  return foxglove::PointCloudCompression::disabled();
+}
 #endif
 
 void FoxgloveBridge::onClientConnect() {
@@ -1745,6 +1864,9 @@ void FoxgloveBridge::gatewayClientAdvertise(uint32_t clientId,
   }
 
   try {
+    if (!admitClientChannel(ClientTransport::Gateway, clientId, channelId, topicName)) {
+      return;
+    }
     auto ad = createClientPublisher(topicName, topicType, encoding, schemaData, schemaLen);
     RCLCPP_INFO(this->get_logger(),
                 "Gateway: client %u is advertising channel %" PRIu64
@@ -1769,6 +1891,12 @@ void FoxgloveBridge::gatewayClientUnadvertise(uint32_t clientId,
 
   auto it = _gatewayClientAdvertisedTopics.find(key);
   if (it == _gatewayClientAdvertisedTopics.end()) {
+    if (_gatewayRejectedClientChannels.erase(key) > 0) {
+      // removeStatus broadcasts, but the ID is unique to this client's channel.
+      const std::string statusId = rejectedClientChannelStatusId(clientId, channelId);
+      (void)_gateway->removeStatus({std::string_view(statusId)});
+      return;
+    }
     RCLCPP_WARN(this->get_logger(),
                 "Gateway: client %u unadvertised unknown channel %" PRIu64 " (\"%s\")", clientId,
                 static_cast<uint64_t>(channelId), std::string(channel.topic()).c_str());
@@ -1799,6 +1927,9 @@ void FoxgloveBridge::gatewayClientMessage(uint32_t clientId,
 
     auto it = _gatewayClientAdvertisedTopics.find(key);
     if (it == _gatewayClientAdvertisedTopics.end()) {
+      if (_gatewayRejectedClientChannels.count(key) > 0) {
+        return;
+      }
       RCLCPP_ERROR(this->get_logger(),
                    "Gateway: dropping message from client %u for unknown channel %" PRIu64,
                    clientId, static_cast<uint64_t>(channelId));

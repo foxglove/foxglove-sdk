@@ -11,7 +11,11 @@ import atexit
 import logging
 import sys
 from collections.abc import Callable
+from pkgutil import extend_path
 from typing import TYPE_CHECKING, TypeAlias, Union
+
+# The API client contributes foxglove.client from a separate distribution.
+__path__ = extend_path(__path__, __name__)
 
 from . import _foxglove_py as _foxglove
 
@@ -129,6 +133,8 @@ try:
         channel_filter: SinkChannelFilter | None = None,
         playback_time_range: tuple[int, int] | None = None,
         message_backlog_size: int | None = None,
+        tls_cert: bytes | None = None,
+        tls_key: bytes | None = None,
     ) -> WebSocketServer:
         """
         Start a WebSocket server for live visualization.
@@ -155,6 +161,9 @@ try:
         :param message_backlog_size: The maximum number of outgoing messages to buffer per client.
             The oldest data-plane message is dropped when the buffer fills. The control-plane queue
             is the same size; if it fills, the slow client is disconnected. Defaults to 1024.
+        :param tls_cert: A PEM-encoded X.509 certificate for the server. Must be provided
+            together with ``tls_key``. When set, the server only accepts ``wss://`` connections.
+        :param tls_key: A PEM-encoded PKCS#8 private key matching ``tls_cert``.
         """
         return _foxglove.start_server(
             name=name,
@@ -170,6 +179,8 @@ try:
             channel_filter=channel_filter,
             playback_time_range=playback_time_range,
             message_backlog_size=message_backlog_size,
+            tls_cert=tls_cert,
+            tls_key=tls_key,
         )
 
     __all__ += [
@@ -255,6 +266,7 @@ except ImportError:
 try:
     from .remote_access import Capability as RemoteAccessCapability
     from .remote_access import (
+        DracoEncodeOptions,
         QosProfile,
         RemoteAccessGateway,
         RemoteAccessListener,
@@ -269,6 +281,7 @@ try:
         listener: RemoteAccessListener | None = None,
         supported_encodings: list[str] | None = None,
         services: list[Service] | None = None,
+        asset_handler: AssetHandler | None = None,
         context: Context | None = None,
         channel_filter: SinkChannelFilter | None = None,
         qos_classifier: Callable[[ChannelDescriptor], QosProfile] | None = None,
@@ -277,6 +290,9 @@ try:
         foxglove_api_url: str | None = None,
         foxglove_api_timeout: float | None = None,
         video_encoder: VideoEncoderBackend | None = None,
+        point_cloud_compression: (
+            Callable[[ChannelDescriptor], DracoEncodeOptions | bool | None] | None
+        ) = None,
     ) -> RemoteAccessGateway:
         """
         Start a remote access gateway for live visualization and teleop in Foxglove.
@@ -290,6 +306,8 @@ try:
             :py:class:`foxglove.remote_access.RemoteAccessListener` protocol.
         :param supported_encodings: A list of encodings to advertise to clients.
         :param services: A list of services to advertise to clients.
+        :param asset_handler: A callback function that returns the asset for a given URI, or None if
+            it doesn't exist.
         :param context: The context to use for logging. If None, the global context is used.
         :param channel_filter: A ``Callable`` that determines whether a channel should be logged
             to. Return ``True`` to log the channel, or ``False`` to skip it. By default, all
@@ -307,7 +325,36 @@ try:
         :param video_encoder: Preferred backend for encoding published video tracks. If not set,
             or set to :py:attr:`~foxglove.remote_access.VideoEncoderBackend.Auto`, the SDK chooses
             (honoring the ``FOXGLOVE_VIDEO_ENCODER`` environment variable). If the requested
-            backend is unavailable, the SDK falls back to another compatible encoder.
+            backend is unavailable, the SDK logs a warning and falls back to another compatible
+            encoder.
+        :param point_cloud_compression: A per-channel policy for transparent point-cloud
+            compression. When a channel is compressed, it is advertised as
+            ``foxglove.CompressedPointCloud`` and each logged point cloud is compressed in a
+            background task before delivery. The ``Callable`` is invoked for each compressible
+            Lossy point-cloud channel (protobuf-, JSON-, or FlatBuffer-encoded
+            ``foxglove.PointCloud``, CDR-encoded ROS 2 ``sensor_msgs/msg/PointCloud2``, or
+            ROS 1 ``sensor_msgs/PointCloud2``); return a
+            :py:class:`~foxglove.remote_access.DracoEncodeOptions` to compress that channel
+            with those settings, ``True`` to compress with the default settings, or ``False``
+            (or ``None``) to deliver it unmodified. If the callable raises an exception, the
+            error is logged and the default settings are applied. The default of ``None`` (no
+            policy) defers to the SDK, which currently compresses every such channel with
+            default settings; note that the defaults are lossy (kd-tree encoding with
+            positions quantized to 12 bits). Channels classified as Reliable skip compression
+            and deliver the raw point cloud on the control bytestream; the policy is not
+            consulted for them.
+
+            Compressed clouds are conditioned before encoding: per-point fields that carry
+            no value on a remote viewer (timestamps, ranges and angles derivable from the
+            positions, and per-point indices, matched by exact (name, type) tuple) are
+            dropped; packed ``rgb``/``rgba`` color fields declared ``float32`` are
+            reinterpreted as ``uint32``; ``float64`` fields are narrowed to ``float32``
+            (about seven significant digits); and points containing a non-finite value in
+            any float field are removed. A cloud the encoder still cannot compress (for
+            example, fewer than two of ``x``/``y``/``z`` present) is **dropped**, not
+            delivered uncompressed — a throttled warning is sent to the device log and to
+            viewers. To deliver clouds untouched, return ``False`` for that channel from
+            ``point_cloud_compression``.
         """
         return _foxglove.start_gateway(
             name=name,
@@ -316,6 +363,7 @@ try:
             listener=listener,
             supported_encodings=supported_encodings,
             services=services,
+            asset_handler=asset_handler,
             context=context,
             channel_filter=channel_filter,
             qos_classifier=qos_classifier,
@@ -324,6 +372,7 @@ try:
             foxglove_api_url=foxglove_api_url,
             foxglove_api_timeout=foxglove_api_timeout,
             video_encoder=video_encoder,
+            point_cloud_compression=point_cloud_compression,
         )
 
     __all__ += ["start_gateway"]
@@ -338,6 +387,9 @@ def set_log_level(level: int | str = "INFO") -> None:
     Sets the global log level for the Foxglove SDK and initializes logging.
 
     If FOXGLOVE_LOG_LEVEL is set, that's used instead of the passed level.
+
+    Only errors are logged from the bundled WebRTC library (target "libwebrtc"), unless
+    FOXGLOVE_LOG_LEVEL sets a level for that target, e.g. "info,libwebrtc=warn".
 
     This function should be called before other Foxglove initialization to capture output from all
     components. Calling this after starting a sink (e.g. server, gateway, or mcap) will

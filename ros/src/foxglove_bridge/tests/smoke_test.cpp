@@ -1,3 +1,5 @@
+#include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <filesystem>
 #include <future>
@@ -7,6 +9,7 @@
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
 #include <rclcpp/rclcpp.hpp>
+#include <rcutils/logging.h>
 #include <std_msgs/msg/string.hpp>
 #include <std_srvs/srv/set_bool.hpp>
 // Use the no-TLS variant: <websocketpp/config/asio_client.hpp> is misleadingly named —
@@ -32,6 +35,17 @@ constexpr char HELLO_WORLD_JSON[] = "{\"data\": \"hello world\"}";
 constexpr char STD_MSGS_STRING_SCHEMA[] = "data string";
 
 constexpr auto DEFAULT_TIMEOUT = std::chrono::seconds(10);
+
+std::atomic<int> g_errorLogCount = 0;
+rcutils_logging_output_handler_t g_defaultLogHandler = nullptr;
+
+void countErrorLogs(const rcutils_log_location_t* location, int severity, const char* name,
+                    rcutils_time_point_value_t timestamp, const char* format, va_list* args) {
+  if (severity >= RCUTILS_LOG_SEVERITY_ERROR) {
+    ++g_errorLogCount;
+  }
+  g_defaultLogHandler(location, severity, name, timestamp, format, args);
+}
 
 class TestWithExecutor : public testing::Test {
 protected:
@@ -238,6 +252,21 @@ TEST(SmokeTest, testConnectionGraphSubscribeUnsubscribe) {
     return g_bridge->graphSubscriptionCount() == startCount;
   }))
     << "count did not decrement; got " << g_bridge->graphSubscriptionCount();
+}
+
+TEST(SmokeTest, subscribingToSystemInfoChannelLogsNoErrors) {
+  foxglove::test::Client<websocketpp::config::asio_client> wsClient;
+  auto channelFuture = wsClient.waitForChannel("/foxglove_bridge/sysinfo");
+  ASSERT_EQ(std::future_status::ready, wsClient.connect(URI).wait_for(DEFAULT_TIMEOUT));
+  ASSERT_EQ(std::future_status::ready, channelFuture.wait_for(DEFAULT_TIMEOUT));
+
+  const int errorLogCount = g_errorLogCount;
+  wsClient.subscribe({{1, channelFuture.get().id}});
+  wsClient.unsubscribe({1});
+  auto requestsHandled = wsClient.waitForFetchAssetResponse();
+  wsClient.fetchAsset("file:///nonexistent", 1);
+  ASSERT_EQ(std::future_status::ready, requestsHandled.wait_for(DEFAULT_TIMEOUT));
+  EXPECT_EQ(errorLogCount, g_errorLogCount.load());
 }
 
 TEST(SmokeTest, testSubscription) {
@@ -877,6 +906,117 @@ TEST(SmokeTest, spinReturnsOnContextShutdown) {
   spinThread.join();
 }
 
+TEST(SmokeTest, clientTopicWhitelistRejectsUnlistedTopics) {
+  const std::string allowedTopic = "/client_topic_whitelist_allowed";
+  const std::string rejectedTopic = "/client_topic_whitelist_rejected";
+  const std::string noSlashTopic = "/client_topic_whitelist_no_slash";
+
+  rclcpp::NodeOptions bridgeOptions;
+  bridgeOptions.arguments({"--ros-args", "-r", "__node:=client_topic_whitelist_bridge"});
+  bridgeOptions.append_parameter_override("port", 8767);
+  // Patterns are matched against fully qualified names, so the second one matches nothing.
+  bridgeOptions.append_parameter_override(
+    "client_topic_whitelist",
+    std::vector<std::string>({allowedTopic, "client_topic_whitelist_no_slash"}));
+  auto bridge = std::make_shared<foxglove_bridge::FoxgloveBridge>(bridgeOptions);
+
+  std::promise<std::string> msgPromise;
+  auto msgFuture = msgPromise.get_future();
+  auto node = rclcpp::Node::make_shared("client_topic_whitelist_tester");
+  auto sub = node->create_subscription<std_msgs::msg::String>(
+    allowedTopic, 10, [&msgPromise](std::shared_ptr<const std_msgs::msg::String> msg) {
+      msgPromise.set_value(msg->data);
+    });
+  rclcpp::executors::SingleThreadedExecutor executor;
+  executor.add_node(node);
+
+  foxglove::test::ClientAdvertisement rejected;
+  rejected.channelId = 1;
+  rejected.topic = rejectedTopic;
+  rejected.encoding = "cdr";
+  rejected.schemaName = "std_msgs/msg/String";
+  rejected.schema = std::vector<char>(STD_MSGS_STRING_SCHEMA, std::end(STD_MSGS_STRING_SCHEMA));
+  foxglove::test::ClientAdvertisement noSlash = rejected;
+  noSlash.channelId = 2;
+  noSlash.topic = noSlashTopic;
+  // A relative name is admitted because it resolves to the allowed topic.
+  foxglove::test::ClientAdvertisement relativeAllowed = rejected;
+  relativeAllowed.channelId = 3;
+  relativeAllowed.topic = "client_topic_whitelist_allowed";
+
+  std::mutex statusMutex;
+  std::vector<std::string> errorStatuses;
+  std::vector<std::string> errorStatusIds;
+  std::vector<std::string> removedStatusIds;
+  std::promise<void> statusPromise;
+  auto statusFuture = statusPromise.get_future();
+  std::promise<void> removedPromise;
+  auto removedFuture = removedPromise.get_future();
+  auto client = std::make_shared<foxglove::test::Client<websocketpp::config::asio_client>>();
+  client->setTextMessageHandler([&](const std::string& payload) {
+    const auto msg = nlohmann::json::parse(payload);
+    if (msg.value("op", "") == "status" && msg.value("level", -1) == 2) {
+      std::lock_guard<std::mutex> lock(statusMutex);
+      errorStatuses.push_back(msg.value("message", ""));
+      errorStatusIds.push_back(msg.value("id", ""));
+      if (errorStatuses.size() == 2) {
+        statusPromise.set_value();
+      }
+    } else if (msg.value("op", "") == "removeStatus") {
+      std::lock_guard<std::mutex> lock(statusMutex);
+      for (const auto& id : msg.at("statusIds")) {
+        removedStatusIds.push_back(id.get<std::string>());
+      }
+      if (removedStatusIds.size() == 2) {
+        removedPromise.set_value();
+      }
+    }
+  });
+  ASSERT_EQ(std::future_status::ready,
+            client->connect("ws://localhost:8767").wait_for(DEFAULT_TIMEOUT));
+  client->advertise({rejected, noSlash, relativeAllowed});
+
+  ASSERT_EQ(std::future_status::ready, statusFuture.wait_for(DEFAULT_TIMEOUT));
+  {
+    std::lock_guard<std::mutex> lock(statusMutex);
+    ASSERT_EQ(2u, errorStatuses.size());
+    EXPECT_EQ("Publishing to topic '" + rejectedTopic + "' is not permitted", errorStatuses[0]);
+    EXPECT_EQ("Publishing to topic '" + noSlashTopic + "' is not permitted", errorStatuses[1]);
+    EXPECT_FALSE(errorStatusIds[0].empty());
+    EXPECT_NE(errorStatusIds[0], errorStatusIds[1]);
+  }
+
+  // Advertisements are handled in order, so once the allowed topic's publisher exists, the
+  // rejected advertisements have been handled too.
+  const auto deadline = std::chrono::steady_clock::now() + DEFAULT_TIMEOUT;
+  while (sub->get_publisher_count() == 0 && std::chrono::steady_clock::now() < deadline) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+  }
+  ASSERT_EQ(1u, sub->get_publisher_count());
+
+  EXPECT_EQ(0u, node->count_publishers(rejectedTopic));
+  EXPECT_EQ(0u, node->count_publishers(noSlashTopic));
+  EXPECT_EQ(1u, node->count_publishers(allowedTopic));
+
+  for (const auto& ad : {rejected, noSlash, relativeAllowed}) {
+    client->publish(ad.channelId, HELLO_WORLD_CDR, sizeof(HELLO_WORLD_CDR));
+  }
+  client->unadvertise({rejected.channelId, noSlash.channelId, relativeAllowed.channelId});
+
+  const auto ret = executor.spin_until_future_complete(msgFuture, DEFAULT_TIMEOUT);
+  ASSERT_EQ(rclcpp::FutureReturnCode::SUCCESS, ret);
+  EXPECT_EQ("hello world", msgFuture.get());
+
+  // Unadvertising the rejected channels removes their error statuses.
+  ASSERT_EQ(std::future_status::ready, removedFuture.wait_for(DEFAULT_TIMEOUT));
+  {
+    std::lock_guard<std::mutex> lock(statusMutex);
+    std::sort(errorStatusIds.begin(), errorStatusIds.end());
+    std::sort(removedStatusIds.begin(), removedStatusIds.end());
+    EXPECT_EQ(errorStatusIds, removedStatusIds);
+  }
+}
+
 #if __has_include(<service_msgs/msg/service_event_info.hpp>)
 TEST(SmokeTest, serviceEventTopicDoesNotPreventFutureAdvertisements) {
   auto node = rclcpp::Node::make_shared("service_event_publisher");
@@ -906,24 +1046,37 @@ int main(int argc, char** argv) {
   testing::InitGoogleTest(&argc, argv);
   rclcpp::init(argc, argv);
 
-  rclcpp::executors::SingleThreadedExecutor executor;
-  rclcpp::NodeOptions nodeOptions;
-  // Explicitly allow file:// asset URIs for testing purposes.
-  nodeOptions.append_parameter_override("asset_uri_allowlist",
-                                        std::vector<std::string>({"file://.*"}));
-  foxglove_bridge::FoxgloveBridge node(nodeOptions);
-  g_bridge = &node;
-  executor.add_node(node.get_node_base_interface());
+  g_defaultLogHandler = rcutils_logging_get_output_handler();
+  rcutils_logging_set_output_handler(countErrorLogs);
 
-  std::thread spinnerThread([&executor]() {
-    executor.spin();
-  });
+  int testResult = 0;
+  {
+    rclcpp::executors::SingleThreadedExecutor executor;
+    rclcpp::NodeOptions nodeOptions;
+    // Explicitly allow file:// asset URIs for testing purposes.
+    nodeOptions.append_parameter_override("asset_uri_allowlist",
+                                          std::vector<std::string>({"file://.*"}));
+    foxglove_bridge::FoxgloveBridge node(nodeOptions);
+    g_bridge = &node;
+    executor.add_node(node.get_node_base_interface());
 
-  const auto testResult = RUN_ALL_TESTS();
+    std::thread spinnerThread([&executor]() {
+      executor.spin();
+    });
 
-  executor.cancel();
-  spinnerThread.join();
-  executor.remove_node(node.get_node_base_interface());
+    testResult = RUN_ALL_TESTS();
+
+    executor.cancel();
+    spinnerThread.join();
+    executor.remove_node(node.get_node_base_interface());
+    g_bridge = nullptr;
+  }
+
+  // The global context must be shut down before returning. Otherwise its static destructor shuts
+  // it down during exit(), after this thread's thread_locals are destroyed, which crashes with
+  // rclcpp releases that track in-progress shutdowns in a thread_local (ros2/rclcpp#3219) once
+  // any context has been shut down on this thread (see spinReturnsOnContextShutdown).
+  rclcpp::shutdown();
 
   return testResult;
 }

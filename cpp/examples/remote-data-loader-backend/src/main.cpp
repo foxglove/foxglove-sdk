@@ -185,6 +185,10 @@ void manifestHandler(const httplib::Request& req, httplib::Response& res) {
 
   rdl::Manifest manifest;
   manifest.name = "Flight " + params->flight_id;
+  manifest.metadata = std::vector<rdl::MetadataRecord>{
+    {"Flight", {{"flight_id", params->flight_id}}},
+    {"Recorder", {{"sample_rate_hz", "1"}}},
+  };
   manifest.sources = {std::move(source)};
 
   res.set_content(rdl::toJsonString(manifest), "application/json");
@@ -283,7 +287,8 @@ void dataHandler(const httplib::Request& req, httplib::Response& res) {
         // major implementations).
         channel.log(
           msg,
-          static_cast<uint64_t>(date::floor<std::chrono::nanoseconds>(ts).time_since_epoch().count()
+          static_cast<uint64_t>(
+            date::floor<std::chrono::nanoseconds>(ts).time_since_epoch().count()
           )
         );
 

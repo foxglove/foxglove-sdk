@@ -10,6 +10,12 @@ export type FoxgloveEnumSchema = {
     value: number;
     name: string;
     description?: string;
+    /**
+     * Omit this value's constant from ROS 1 .msg files and document it in the enum field's
+     * comment instead. ROS 1 includes constants in a message's MD5, so adding a constant to a
+     * published message stops it from interoperating with earlier builds and recorded bags.
+     */
+    omitRos1Constant?: boolean;
   }>;
 };
 
@@ -23,6 +29,8 @@ export type FoxgloveMessageField = {
   description: string;
   protobufFieldNumber?: number;
   flatbuffersFieldNumber?: number;
+  /** Overrides the zero-based Cap’n Proto ordinal assigned in field order. */
+  capnpOrdinal?: number;
   defaultValue?: string | number | boolean;
   /** Required by default. Set to true for optional fields. IDLs without optional (e.g. ROS 1) always require a value. */
   optional?: true;

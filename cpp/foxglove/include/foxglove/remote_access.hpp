@@ -7,6 +7,7 @@
 #include <foxglove/fetch_asset.hpp>
 #include <foxglove/parameter.hpp>
 #include <foxglove/parameter_handler.hpp>
+#include <foxglove/point_cloud_compression.hpp>
 #include <foxglove/service.hpp>
 
 #include <chrono>
@@ -18,6 +19,8 @@
 #include <string>
 #include <vector>
 
+// The C API declares this as an unscoped enum, so it cannot be an enum class here.
+// NOLINTNEXTLINE(cppcoreguidelines-use-enum-class)
 enum foxglove_error : uint8_t;
 struct foxglove_gateway;
 
@@ -199,10 +202,22 @@ using QosClassifierFn = std::function<QosProfile(const ChannelDescriptor&)>;
 /// maps, whose pixel values encode depth and would be corrupted by lossy video transcoding.
 using SuppressVideoTranscodeFn = std::function<bool(const ChannelDescriptor&)>;
 
+/// @brief A callable that selects, per channel, the transparent point-cloud compression
+/// applied over remote access.
+///
+/// Accepts any callable with signature `PointCloudCompression(const ChannelDescriptor&)`.
+/// Return a default-constructed @ref PointCloudCompression to compress the channel with the
+/// SDK default settings, @ref PointCloudCompression::disabled() to advertise it with its
+/// original schema and deliver its messages unchanged, or
+/// @ref PointCloudCompression::withDraco() to customize the Draco settings. If the callable
+/// throws, the SDK default compression is applied to that channel.
+using PointCloudCompressionFn = std::function<PointCloudCompression(const ChannelDescriptor&)>;
+
 /// @brief Preferred backend for encoding published video tracks.
 ///
 /// This preference applies to every video track the gateway publishes. If the requested
-/// backend is unavailable on the host, the SDK falls back to another compatible encoder.
+/// backend is unavailable on the host, the SDK logs a warning and falls back to another
+/// compatible encoder.
 /// @ref VideoEncoderBackend::Auto lets the SDK choose (and honors the `FOXGLOVE_VIDEO_ENCODER`
 /// environment variable); any other value overrides that environment variable.
 enum class VideoEncoderBackend : uint8_t {
@@ -296,6 +311,17 @@ struct RemoteAccessGatewayOptions {
   ///
   /// By default, the limit is 102400 bytes (100 KiB).
   std::optional<size_t> max_data_track_message_size = std::nullopt;
+  /// @brief A per-channel point-cloud compression policy callback.
+  ///
+  /// If set, this callback is invoked for each compressible Lossy point-cloud channel to
+  /// select the compression applied to it; see @ref PointCloudCompressionFn, and
+  /// @ref PointCloudCompression for the supported input schemas.
+  /// If not set, all compressible Lossy point-cloud channels are compressed with the SDK
+  /// default settings. Note that the default settings are lossy: Draco kd-tree encoding
+  /// with positions quantized to 12 bits. Channels classified as Reliable skip compression
+  /// and deliver the raw point cloud on the control bytestream; the callback is not
+  /// consulted for them.
+  PointCloudCompressionFn point_cloud_compression;
   // New fields are appended last so that adding them preserves the layout of pre-existing fields.
 };
 
@@ -344,6 +370,27 @@ public:
     std::optional<std::string_view> id = std::nullopt
   ) const noexcept;
 
+  /// @brief Sends a status message to a single connected participant.
+  ///
+  /// The participant is identified by the `client_id` passed to RemoteAccessGatewayCallbacks. If
+  /// the client is unknown or has disconnected, or there is no active session, the status is
+  /// silently dropped and this method returns FoxgloveError::Ok.
+  ///
+  /// This method may be called from within RemoteAccessGatewayCallbacks, such as
+  /// `onClientAdvertise`.
+  ///
+  /// The caller may optionally provide a message ID, which can be used in a
+  /// subsequent call to `removeStatus()`.
+  ///
+  /// @param client_id Client ID.
+  /// @param level Status level value.
+  /// @param message Status message.
+  /// @param id Optional message ID.
+  [[nodiscard]] FoxgloveError sendStatus(
+    uint32_t client_id, RemoteAccessStatusLevel level, std::string_view message,
+    std::optional<std::string_view> id = std::nullopt
+  ) const noexcept;
+
   /// @brief Removes status messages from all connected participants.
   ///
   /// Previously published status messages are referenced by ID.
@@ -375,6 +422,7 @@ private:
     std::unique_ptr<SinkChannelFilterFn> sink_channel_filter,
     std::unique_ptr<QosClassifierFn> qos_classifier,
     std::unique_ptr<SuppressVideoTranscodeFn> suppress_video_transcode,
+    std::unique_ptr<PointCloudCompressionFn> point_cloud_compression,
     std::unique_ptr<ParameterHandler> parameter_handler
   );
 
@@ -383,6 +431,7 @@ private:
   std::unique_ptr<SinkChannelFilterFn> sink_channel_filter_;
   std::unique_ptr<QosClassifierFn> qos_classifier_;
   std::unique_ptr<SuppressVideoTranscodeFn> suppress_video_transcode_;
+  std::unique_ptr<PointCloudCompressionFn> point_cloud_compression_;
   std::unique_ptr<ParameterHandler> parameter_handler_;
   std::unique_ptr<foxglove_gateway, foxglove_error (*)(foxglove_gateway*)> impl_;
 };

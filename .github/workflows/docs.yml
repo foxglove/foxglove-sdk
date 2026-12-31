@@ -13,8 +13,8 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ssciwr/doxygen-install@v2
         with:
-          version: "1.13.2"
-      - uses: astral-sh/setup-uv@v7
+          version: "1.18.0"
+      - uses: astral-sh/setup-uv@v10.4.0
       - run: make docs
         working-directory: cpp
       - name: Upload artifact
@@ -33,12 +33,13 @@ jobs:
         uses: ./.github/actions/common-deps
         with:
           python-version: "3.13"
+      - uses: ./.github/actions/setup-clang
       - run: corepack enable
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           cache: yarn
-      - uses: astral-sh/setup-uv@v7
+      - uses: astral-sh/setup-uv@v10.4.0
       - run: make -f Container.mk docs-python
       - name: Upload artifacts
         uses: actions/upload-artifact@v7
@@ -47,11 +48,8 @@ jobs:
           path: python/foxglove-sdk/python/docs/_build
           if-no-files-found: error
 
-  deploy-docs:
+  prepare-docs:
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      deployments: write
     needs: [build-cpp-docs, build-python-docs]
     steps:
       - name: Download artifacts
@@ -68,25 +66,49 @@ jobs:
               <li><a href="/cpp">C++ API docs</a></li>
             </ul>
           EOF
-      - name: Deploy to CF Pages
-        uses: cloudflare/pages-action@v1.5.0
-        # Run preview deploys on PRs (but not for forks or dependabot PRs, since we do not have
-        # access to secrets in these environments). Only run production deploys on release tags, not
-        # the main branch.
-        if: |
-          (
-            github.event_name == 'pull_request' &&
-            !github.event.pull_request.head.repo.fork &&
-            github.actor != 'dependabot[bot]'
-          ) ||
-          startsWith(github.ref, 'refs/tags/sdk/v')
+      - name: Upload combined docs
+        uses: actions/upload-artifact@v7
         with:
+          name: docs
+          path: artifacts
+          if-no-files-found: error
+
+  deploy-docs:
+    if: |
+      (
+        github.event_name == 'pull_request' &&
+        !github.event.pull_request.head.repo.fork &&
+        github.actor != 'dependabot[bot]'
+      ) ||
+      startsWith(github.ref, 'refs/tags/sdk/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    needs: [prepare-docs]
+    environment:
+      name: ${{ startsWith(github.ref, 'refs/tags/sdk/v') && 'foxglove-sdk-api-docs (Production)' || 'foxglove-sdk-api-docs (Preview)' }}
+      url: ${{ steps.deploy.outputs.url }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: corepack enable
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: yarn
+      - run: yarn workspaces focus api-docs
+      - name: Download docs
+        uses: actions/download-artifact@v8
+        with:
+          name: docs
+          path: api-docs/dist
+      - name: Deploy to Cloudflare Workers
+        id: deploy
+        uses: foxglove/cloudflare-action@v1
+        with:
+          type: workers
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN_SDK_API_DOCS }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          gitHubToken: ${{ secrets.GITHUB_TOKEN }}
-          wranglerVersion: "3"
-          # For PRs, use the PR head branch name. Otherwise we are running on a release tag, so use
-          # "main" to trigger a "production" deploy in CF pages.
-          branch: ${{ github.head_ref || 'main' }}
-          projectName: foxglove-sdk-api-docs
-          directory: artifacts
+          workingDirectory: api-docs
+          # The action deploys to production when GITHUB_REF_NAME equals productionBranch.
+          # On a tag push, GITHUB_REF_NAME is the tag, so sdk/v* tags deploy production and PRs upload previews.
+          productionBranch: ${{ startsWith(github.ref, 'refs/tags/sdk/v') && github.ref_name || 'main' }}

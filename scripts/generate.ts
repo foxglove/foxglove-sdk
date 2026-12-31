@@ -7,6 +7,7 @@ import { rimraf } from "rimraf";
 
 import { generateRosMsg, generateRosMsgDefinition } from "../typescript/schemas/src/internal";
 import { exportTypeScriptSchemas } from "../typescript/schemas/src/internal/exportTypeScriptSchemas";
+import { capnpFilename, generateCapnp } from "../typescript/schemas/src/internal/generateCapnp";
 import {
   BYTE_VECTOR_FB,
   DURATION_FB,
@@ -194,6 +195,20 @@ async function main({ clean }: { clean: boolean }) {
     }
   });
 
+  await logProgress("Generating Cap'n Proto definitions", async () => {
+    const capnpOutDir = path.join(outDir, "capnp", "foxglove");
+    await fs.mkdir(capnpOutDir, { recursive: true });
+    for (const schema of Object.values(foxgloveMessageSchemas)) {
+      const enums = Object.values(foxgloveEnumSchemas).filter(
+        (enumSchema) => enumSchema.parentSchemaName === schema.name,
+      );
+      await fs.writeFile(
+        path.join(capnpOutDir, capnpFilename(schema.name)),
+        generateCapnp(schema, enums),
+      );
+    }
+  });
+
   await logProgress("Generating TypeScript definitions", async () => {
     await fs.mkdir(typescriptTypesDir, { recursive: true });
 
@@ -349,8 +364,8 @@ async function main({ clean }: { clean: boolean }) {
     await exec("clang-format", [cppFile, "-i", "-Werror"], { cwd: repoRoot });
   });
 
-  await logProgressLn("Updating Jest snapshots", async () => {
-    await exec("yarn", ["test", "--updateSnapshot"], {
+  await logProgressLn("Updating test snapshots", async () => {
+    await exec("yarn", ["test", "--update"], {
       cwd: repoRoot,
     });
   });

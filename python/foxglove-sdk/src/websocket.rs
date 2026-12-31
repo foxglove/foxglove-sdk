@@ -6,10 +6,10 @@ use crate::remote_common::{
 use crate::{PyContext, PySinkChannelFilter};
 use foxglove::websocket::{
     ChannelView, Client, ClientChannel, PlaybackCommand, PlaybackControlRequest, PlaybackState,
-    PlaybackStatus, ServerListener, Status,
+    PlaybackStatus, ServerListener, Status, TlsIdentity,
 };
 use foxglove::{WebSocketServer, WebSocketServerHandle};
-use pyo3::exceptions::PyTypeError;
+use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::types::{PyBytes, PyTuple};
 use pyo3::{prelude::*, types::PyString};
 use std::sync::Arc;
@@ -525,7 +525,7 @@ impl PyServerListener {
 
 /// Start a new Foxglove WebSocket server.
 #[pyfunction]
-#[pyo3(signature = (*, name = None, host="127.0.0.1", port=8765, capabilities=None, server_listener=None, supported_encodings=None, services=None, asset_handler=None, context=None, session_id=None, channel_filter=None, playback_time_range = None, message_backlog_size=None))]
+#[pyo3(signature = (*, name = None, host="127.0.0.1", port=8765, capabilities=None, server_listener=None, supported_encodings=None, services=None, asset_handler=None, context=None, session_id=None, channel_filter=None, playback_time_range = None, message_backlog_size=None, tls_cert=None, tls_key=None))]
 #[allow(clippy::too_many_arguments)]
 pub fn start_server(
     py: Python<'_>,
@@ -542,6 +542,8 @@ pub fn start_server(
     channel_filter: Option<Py<PyAny>>,
     playback_time_range: Option<Py<PyTuple>>,
     message_backlog_size: Option<usize>,
+    tls_cert: Option<Vec<u8>>,
+    tls_key: Option<Vec<u8>>,
 ) -> PyResult<PyWebSocketServer> {
     init_logging(py, None);
 
@@ -600,6 +602,23 @@ pub fn start_server(
 
     if let Some(size) = message_backlog_size {
         server = server.message_backlog_size(size);
+    }
+
+    match (tls_cert, tls_key) {
+        (None, None) => {}
+        (Some(cert), Some(key)) => {
+            if cert.is_empty() || key.is_empty() {
+                return Err(PyValueError::new_err(
+                    "tls_cert and tls_key must not be empty",
+                ));
+            }
+            server = server.tls(TlsIdentity { cert, key });
+        }
+        _ => {
+            return Err(PyValueError::new_err(
+                "tls_cert and tls_key must be provided together",
+            ));
+        }
     }
 
     let handle = py
@@ -706,6 +725,38 @@ impl PyWebSocketServer {
             None => Status::new(level.clone().into(), message),
         };
         server.publish_status(status);
+    }
+
+    /// Send a status message to a single client.
+    /// If the client is unknown or has disconnected, or the server has been stopped, this has no
+    /// effect.
+    ///
+    /// This method may be called from within :py:class:`ServerListener` callbacks.
+    ///
+    /// :param client_id: The ID of the client, from :py:attr:`Client.id`.
+    /// :type client_id: int
+    /// :param message: The message to send.
+    /// :type message: str
+    /// :param level: The level of the status message.
+    /// :type level: StatusLevel
+    /// :param id: An optional ID for the status message.
+    /// :type id: str | None
+    #[pyo3(signature = (client_id, message, level, id=None))]
+    pub fn send_status(
+        &self,
+        client_id: u32,
+        message: String,
+        level: &PyStatusLevel,
+        id: Option<String>,
+    ) {
+        let Some(server) = &self.0 else {
+            return;
+        };
+        let status = match id {
+            Some(id) => Status::new(level.clone().into(), message).with_id(id),
+            None => Status::new(level.clone().into(), message),
+        };
+        server.send_status(client_id.into(), status);
     }
 
     /// Remove status messages by ID from all clients.

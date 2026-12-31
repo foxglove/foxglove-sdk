@@ -111,7 +111,7 @@ struct Args {
 
     /// Preferred video encoder backend for published video tracks. Defaults to `auto`, which
     /// honors the `FOXGLOVE_VIDEO_ENCODER` environment variable. If the requested backend is
-    /// unavailable, the SDK falls back to another compatible encoder.
+    /// unavailable, the SDK logs a warning and falls back to another compatible encoder.
     #[arg(long, value_enum, default_value_t)]
     video_encoder: VideoEncoderArg,
 }
@@ -126,7 +126,7 @@ async fn main() {
     // handled before any other setup runs.
     LazyLock::force(&ARGS);
 
-    let env = env_logger::Env::default().default_filter_or("info");
+    let env = env_logger::Env::default().default_filter_or("info,libwebrtc=error");
     env_logger::init_from_env(env);
 
     tracing::info!(

@@ -94,6 +94,26 @@ unsafe fn do_start(
     Ok(Box::into_raw(Box::new(FoxgloveSystemInfoPublisher(handle))))
 }
 
+/// Get the ID of the channel that the system info publisher logs to.
+///
+/// The publisher sources this channel's data itself, so an application that reacts to channel
+/// subscriptions can use this ID to recognize subscriptions that need no action.
+///
+/// # Safety
+/// `publisher` must be a valid pointer to a handle returned by
+/// [`foxglove_system_info_publisher_start`] that has not been stopped or detached.
+///
+/// If the passed publisher is null, an invalid ID of 0 is returned.
+#[unsafe(no_mangle)]
+pub extern "C" fn foxglove_system_info_publisher_get_channel_id(
+    publisher: Option<&FoxgloveSystemInfoPublisher>,
+) -> u64 {
+    let Some(publisher) = publisher else {
+        return 0;
+    };
+    u64::from(publisher.0.channel_id())
+}
+
 /// Stop the system info publisher and free its resources.
 ///
 /// This aborts the background task. After calling this function, the handle is invalid

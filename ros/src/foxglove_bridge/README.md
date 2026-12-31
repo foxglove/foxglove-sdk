@@ -42,10 +42,10 @@ where `<tag>` takes the form of:
 ros-<ROS distro>-<package version>
 ```
 
-For example, if you wanted to pull an image based on ROS Kilted and package version v3.2.1:
+For example, if you wanted to pull an image based on ROS Jazzy and package version v3.2.1:
 
 ```bash
-docker pull us-central1-docker.pkg.dev/foxglove-images/images/foxglove_bridge:ros-kilted-v3.2.1
+docker pull us-central1-docker.pkg.dev/foxglove-images/images/foxglove_bridge:ros-jazzy-v3.2.1
 ```
 
 ### Build from source
@@ -117,8 +117,8 @@ Parameters are provided to configure the behavior of the bridge. These parameter
 - **topic_whitelist**: List of regular expressions ([ECMAScript grammar](https://en.cppreference.com/w/cpp/regex/ecmascript)) of whitelisted topic names. Defaults to `[".*"]`.
 - **service_whitelist**: List of regular expressions ([ECMAScript grammar](https://en.cppreference.com/w/cpp/regex/ecmascript)) of whitelisted service names. Defaults to `[".*"]`.
 - **param_whitelist**: List of regular expressions ([ECMAScript grammar](https://en.cppreference.com/w/cpp/regex/ecmascript)) of whitelisted parameter names. Defaults to `[".*"]`.
-- **client_topic_whitelist**: List of regular expressions ([ECMAScript grammar](https://en.cppreference.com/w/cpp/regex/ecmascript)) of whitelisted client-published topic names. Defaults to `[".*"]`.
-- **capabilities**: List of supported [server capabilities](https://github.com/foxglove/ws-protocol/blob/main/docs/spec.md). Defaults to `[clientPublish,parameters,parametersSubscribe,services,connectionGraph,assets]`.
+- **client_topic_whitelist**: List of regular expressions ([ECMAScript grammar](https://en.cppreference.com/w/cpp/regex/ecmascript)) of whitelisted client-published topic names, matched against the fully qualified topic name (e.g. `/cmd_vel`). Client advertisements for other topics are rejected with an error status. Defaults to `[".*"]`.
+- **capabilities**: List of supported server capabilities. Defaults to `[clientPublish,parameters,parametersSubscribe,services,connectionGraph,assets]`.
 - **asset_uri_allowlist**: List of regular expressions ([ECMAScript grammar](https://en.cppreference.com/w/cpp/regex/ecmascript)) of allowed asset URIs. Uses the [resource_retriever](https://index.ros.org/p/resource_retriever/github-ros-resource_retriever) to resolve `package://`, `file://` or `http(s)://` URIs. Note that this list should be carefully configured such that no confidential files are accidentally exposed over the websocket connection. As an extra security measure, URIs containing two consecutive dots (`..`) are disallowed as they could be used to construct URIs that would allow retrieval of confidential files if the allowlist is not configured strict enough (e.g. `package://<pkg_name>/../../../secret.txt`). Defaults to `["^package://(?:[-\w%]+/)*[-\w%]+\.(?:dae|fbx|glb|gltf|jpeg|jpg|mtl|obj|png|stl|tif|tiff|urdf|webp|xacro)$"]`.
 - **num_threads**: The number of threads to use for the ROS node executor. This controls the number of subscriptions that can be processed in parallel. 0 means one thread per CPU core. Defaults to `0`.
 - **min_qos_depth**: Minimum depth used for the QoS profile of subscriptions. Defaults to `1`. This is to set a lower limit for a subscriber's QoS depth which is computed by summing up depths of all publishers. See also [#208](https://github.com/foxglove/ros-foxglove-bridge/issues/208).
@@ -140,6 +140,9 @@ Parameters are provided to configure the behavior of the bridge. These parameter
 - **video_encoder**: Preferred backend for encoding published video tracks when `remote_access` is enabled: one of `auto`, `software`, `hardware`, `nvenc`, `vaapi`, `videotoolbox`. With `auto` (the default) the SDK chooses the backend and honors the `FOXGLOVE_VIDEO_ENCODER` environment variable. If the requested backend is unavailable on the host, the SDK falls back to another compatible encoder.
 - **max_data_track_message_size**: Maximum size, in bytes, of a lossy data-track message sent by the remote access gateway when `remote_access` is enabled. Larger messages are dropped before publishing, with a throttled warning, so one high-bandwidth channel cannot starve the others. Must be at least `1200` (one data-channel packet). Defaults to `102400` (100 KiB).
 - **video_transcode_topic_denylist**: List of regular expressions ([ECMAScript grammar](https://en.cppreference.com/w/cpp/regex/ecmascript)) of topic names delivered as data over remote access instead of being transcoded to video. Use this for image topics whose pixel values must not pass through lossy video, such as compressed depth maps. Defaults to `[".*/compressedDepth"]`, matching the `compressed_depth_image_transport` `/compressedDepth` suffix.
+- **point_cloud_compression_topic_denylist**: List of regular expressions ([ECMAScript grammar](https://en.cppreference.com/w/cpp/regex/ecmascript)) of topic names delivered with their original schema over remote access instead of being transparently Draco-compressed. Use this for point cloud topics whose exact values or point order must be preserved, since the default compression is lossy (kd-tree encoding with positions quantized to 12 bits, which also reorders points). Defaults to `[]` (all compressible point cloud topics are compressed); the launch file defaults this argument to `['(?!)']`, a never-matching pattern, because an empty array cannot be passed as a string array through a launch file. Compression applies to `sensor_msgs/msg/PointCloud2` topics and to channels carrying protobuf-encoded `foxglove.PointCloud` messages. Channels classified as Reliable skip compression automatically and deliver the raw point cloud on the control bytestream.
+- **point_cloud_compression_quantization_bits**: Quantization bits for point cloud positions when they are transparently Draco-compressed over remote access, between `1` and `30`. Fewer bits compress smaller but quantize coarser: the quantization step is the cloud's position range divided by 2^bits, so e.g. a cloud spanning 100 m at the default of `12` bits resolves to about 2.4 cm. Defaults to `12`, matching the SDK default. Applies to every compressed point cloud topic; use `point_cloud_compression_topic_denylist` to opt topics out of compression entirely.
+- **point_cloud_compression_method**: Draco encoding method for point clouds that are transparently compressed over remote access: `kd-tree` or `sequential`. `kd-tree` (the default, matching the SDK default) gives the best compression ratio but reorders points. `sequential` preserves point order, at a lower compression ratio. Under both methods, float64 fields are narrowed to float32, and positions and float32 fields are quantized to `point_cloud_compression_quantization_bits`. Applies to every compressed point cloud topic; use `point_cloud_compression_topic_denylist` for topics whose exact values must be preserved.
 
 #### Capabilities
 
@@ -151,7 +154,8 @@ The `capabilities` parameter can accept one or more of the following values.
 - `services`: Allow clients to call services
 - `connectionGraph`: Allow clients to subscribe to updates to the connection graph
 - `assets`: Allow clients to fetch assets
-- `time`: The server may publish time messages using `broadcastTime`. This can be used to sync frame state in panels like the 3D panel if the server's time disagrees with wall time.
+
+The bridge also advertises the `time` capability automatically when `use_sim_time` is `true`, and then forwards `/clock` to WebSocket clients so panels like the 3D panel follow simulation time instead of wall time. Remote access clients do not get simulation time.
 
 ### Diagnostic topics
 

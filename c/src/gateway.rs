@@ -112,6 +112,186 @@ impl foxglove::remote_access::SuppressVideoTranscode for SuppressVideoTranscode 
     }
 }
 
+/// The maximum supported value for `foxglove_draco_encode_options.quantization_bits`.
+pub const FOXGLOVE_DRACO_MAX_QUANTIZATION_BITS: u8 = 30;
+// cbindgen exports the literal above verbatim; fail the build if it drifts from the
+// core's cap.
+const _: () =
+    assert!(FOXGLOVE_DRACO_MAX_QUANTIZATION_BITS == foxglove::draco::MAX_QUANTIZATION_BITS);
+
+/// Draco point-cloud encoding method.
+///
+/// Quantization applies to positions and every float32 field under both methods, and
+/// integer fields are copied losslessly under both; the methods differ in point order and
+/// compression ratio.
+#[repr(u8)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FoxgloveDracoMethod {
+    /// kd-tree encoding: the best compression ratios, but points are reordered. This is
+    /// the default (0).
+    KdTree = 0,
+    /// Sequential encoding: preserves point order, at a lower compression ratio.
+    Sequential = 1,
+}
+
+/// Options for Draco point-cloud encoding.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct FoxgloveDracoEncodeOptions {
+    /// Quantization bits for positions and float32 fields; must be between 1 and
+    /// `FOXGLOVE_DRACO_MAX_QUANTIZATION_BITS` (30) inclusive. Out-of-range values are
+    /// repaired toward the caller's intent, with a logged warning naming the channel:
+    /// values above the maximum (which the reference Draco decoder rejects) are clamped
+    /// to it, and `0` (lossless) provides no size reduction over the raw point cloud, so
+    /// the channel is delivered unmodified — use
+    /// `FOXGLOVE_POINT_CLOUD_COMPRESSION_MODE_DISABLED` to do that without the warning.
+    pub quantization_bits: u8,
+    /// The encoding method; zero-initialized (`FOXGLOVE_DRACO_METHOD_KD_TREE`) selects the
+    /// default kd-tree encoding.
+    pub method: FoxgloveDracoMethod,
+}
+
+/// Transparent point-cloud compression mode for a sink.
+#[repr(u8)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FoxglovePointCloudCompressionMode {
+    /// Use the SDK default: Draco compression with default settings (kd-tree encoding with
+    /// positions quantized to 12 bits, which is lossy). This is the default (0).
+    Default = 0,
+    /// Disable transparent point-cloud compression: point clouds are delivered unmodified.
+    Disabled = 1,
+    /// Draco compression with the settings in `draco`.
+    Draco = 2,
+}
+
+/// Transparent point-cloud compression for a single channel, returned by the per-channel
+/// `point_cloud_compression` callback on the gateway options.
+///
+/// When compression is enabled, channels carrying a supported point-cloud schema
+/// (currently protobuf-, JSON-, or FlatBuffer-encoded `foxglove.PointCloud`, CDR-encoded
+/// ROS 2 `sensor_msgs/msg/PointCloud2`, or ROS 1 `sensor_msgs/PointCloud2`) are advertised
+/// with the protobuf-encoded `foxglove.CompressedPointCloud` schema, and each logged point
+/// cloud is compressed in a background task (off the logging hot path) before delivery. If
+/// compression falls behind the log rate, the oldest queued message is dropped.
+/// Channels classified as Reliable skip compression automatically and deliver the raw
+/// point cloud on the control bytestream.
+///
+/// Compressed clouds are conditioned before encoding: per-point fields that carry no
+/// value on a remote viewer (timestamps, ranges and angles derivable from the positions,
+/// and per-point indices, matched by exact (name, type) tuple) are dropped; packed
+/// rgb/rgba color fields declared float32 are reinterpreted as uint32; float64 fields
+/// are narrowed to float32 (about seven significant digits); and points containing a
+/// non-finite value in any float field are removed. To deliver clouds untouched, return
+/// `FOXGLOVE_POINT_CLOUD_COMPRESSION_MODE_DISABLED` for the channel.
+///
+/// Zero-initialize this struct (mode 0) to use the SDK default. Note that when `mode` is
+/// `FOXGLOVE_POINT_CLOUD_COMPRESSION_MODE_DRACO`, `draco.quantization_bits` should be set
+/// to a value between 1 and 30; out-of-range values are repaired, with a logged warning
+/// (see `foxglove_draco_encode_options`). `draco.method` selects the encoding method, and
+/// is kd-tree when left zero.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct FoxglovePointCloudCompression {
+    /// The compression mode.
+    pub mode: FoxglovePointCloudCompressionMode,
+    /// Draco encoding settings. Only used when `mode` is
+    /// `FOXGLOVE_POINT_CLOUD_COMPRESSION_MODE_DRACO`.
+    pub draco: FoxgloveDracoEncodeOptions,
+}
+
+impl FoxglovePointCloudCompression {
+    /// Resolves the C configuration into the options the per-channel compression policy
+    /// applies to one channel: `None` disables compression, and mode `Default` maps to
+    /// the SDK default options.
+    ///
+    /// The mapping is total: a C callback can return out-of-range Draco settings that the
+    /// Rust policy trait makes unrepresentable, so they are repaired (`0` delivers the
+    /// channel unmodified, values above the cap clamp to it), with a warning naming
+    /// `topic`.
+    pub(crate) fn to_compression_options(
+        self,
+        topic: &str,
+    ) -> Option<foxglove::remote_access::PointCloudCompression> {
+        const MAX_BITS: u8 = FOXGLOVE_DRACO_MAX_QUANTIZATION_BITS;
+        match self.mode {
+            FoxglovePointCloudCompressionMode::Default => {
+                Some(foxglove::remote_access::PointCloudCompression::default())
+            }
+            FoxglovePointCloudCompressionMode::Disabled => None,
+            FoxglovePointCloudCompressionMode::Draco => {
+                let bits = self.draco.quantization_bits;
+                if bits == 0 {
+                    tracing::warn!(
+                        topic,
+                        "point_cloud_compression: quantization_bits 0 requests lossless \
+                         encoding, which provides no size reduction; delivering the point \
+                         cloud unmodified (use the Disabled mode to opt out explicitly)"
+                    );
+                    return None;
+                }
+                if bits > MAX_BITS {
+                    tracing::warn!(
+                        topic,
+                        "point_cloud_compression: quantization_bits ({bits}) exceeds the \
+                         maximum of {MAX_BITS}; clamping"
+                    );
+                }
+                let method = match self.draco.method {
+                    FoxgloveDracoMethod::KdTree => foxglove::draco::DracoMethod::KdTree,
+                    FoxgloveDracoMethod::Sequential => foxglove::draco::DracoMethod::Sequential,
+                };
+                let options = foxglove::draco::DracoEncodeOptions::builder()
+                    .quantization_bits(bits.min(MAX_BITS))
+                    .method(method)
+                    .build()
+                    .expect("clamped quantization_bits are in range");
+                Some(foxglove::remote_access::PointCloudCompression::Draco(
+                    options,
+                ))
+            }
+        }
+    }
+}
+
+/// A per-channel point-cloud compression policy that wraps a C callback.
+struct PointCloudCompressionCallback {
+    callback_context: *const c_void,
+    callback: unsafe extern "C" fn(
+        *const c_void,
+        *const FoxgloveChannelDescriptor,
+    ) -> FoxglovePointCloudCompression,
+}
+
+impl PointCloudCompressionCallback {
+    fn new(
+        callback_context: *const c_void,
+        callback: unsafe extern "C" fn(
+            *const c_void,
+            *const FoxgloveChannelDescriptor,
+        ) -> FoxglovePointCloudCompression,
+    ) -> Self {
+        Self {
+            callback_context,
+            callback,
+        }
+    }
+}
+
+unsafe impl Send for PointCloudCompressionCallback {}
+unsafe impl Sync for PointCloudCompressionCallback {}
+
+impl foxglove::remote_access::PointCloudCompressionPolicy for PointCloudCompressionCallback {
+    fn compression(
+        &self,
+        channel: &foxglove::ChannelDescriptor,
+    ) -> Option<foxglove::remote_access::PointCloudCompression> {
+        let c_channel_descriptor = FoxgloveChannelDescriptor(channel.clone());
+        let compression =
+            unsafe { (self.callback)(self.callback_context, &raw const c_channel_descriptor) };
+        compression.to_compression_options(channel.topic())
+    }
+}
+
 /// The status of the remote access gateway connection.
 #[repr(u8)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -140,8 +320,8 @@ impl From<foxglove::remote_access::ConnectionStatus> for FoxgloveConnectionStatu
 /// The preferred backend for encoding published video tracks.
 ///
 /// `Auto` lets the SDK choose, and also defers to the `FOXGLOVE_VIDEO_ENCODER` environment
-/// variable when set. If the requested backend is unavailable on the host, the SDK falls back
-/// to another compatible encoder.
+/// variable when set. If the requested backend is unavailable on the host, the SDK logs a
+/// warning and falls back to another compatible encoder.
 #[repr(u8)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FoxgloveVideoEncoderBackend {
@@ -699,6 +879,29 @@ pub struct FoxgloveGatewayOptions<'a> {
     /// Maximum lossy data-track message size in bytes. A value of 0 means use the default
     /// (102400). Must be at least 1200.
     pub max_data_track_message_size: usize,
+
+    /// Context provided to the `point_cloud_compression` callback.
+    pub point_cloud_compression_context: *const c_void,
+
+    /// Selects, per channel, the transparent point-cloud compression applied.
+    ///
+    /// Return mode `FOXGLOVE_POINT_CLOUD_COMPRESSION_MODE_DEFAULT` (a zero-initialized
+    /// struct) to compress the given channel with the SDK default settings (Draco kd-tree
+    /// encoding with positions quantized to 12 bits, which is lossy),
+    /// `FOXGLOVE_POINT_CLOUD_COMPRESSION_MODE_DISABLED` to advertise it with its original
+    /// schema and deliver its messages unchanged, or
+    /// `FOXGLOVE_POINT_CLOUD_COMPRESSION_MODE_DRACO` to compress with the settings in
+    /// `draco`. If not set, all compressible Lossy point-cloud channels are compressed
+    /// with the SDK default settings.
+    ///
+    /// This callback is only consulted for compressible channels with Lossy QoS; channels
+    /// classified as Reliable skip compression automatically and are delivered unmodified.
+    pub point_cloud_compression: Option<
+        unsafe extern "C" fn(
+            context: *const c_void,
+            channel: *const FoxgloveChannelDescriptor,
+        ) -> FoxglovePointCloudCompression,
+    >,
     // New fields are appended last so that adding them preserves the memory offsets of all
     // pre-existing fields.
 }
@@ -839,6 +1042,14 @@ unsafe fn do_foxglove_gateway_start(
         gateway = gateway.suppress_video_transcode(Arc::new(SuppressVideoTranscode::new(
             options.suppress_video_transcode_context,
             suppress_video_transcode,
+        )));
+    }
+
+    // Point-cloud compression policy
+    if let Some(point_cloud_compression) = options.point_cloud_compression {
+        gateway = gateway.point_cloud_compression(Arc::new(PointCloudCompressionCallback::new(
+            options.point_cloud_compression_context,
+            point_cloud_compression,
         )));
     }
 
@@ -1058,6 +1269,53 @@ pub unsafe extern "C" fn foxglove_gateway_publish_status(
     FoxgloveError::Ok
 }
 
+/// Sends a status message to a single connected participant.
+///
+/// The participant is identified by the `client_id` passed to gateway callbacks. If the client is
+/// unknown or has disconnected, or there is no active session, the status is silently dropped and
+/// this function returns `FOXGLOVE_ERROR_OK`.
+///
+/// This function may be called from within gateway callbacks, such as `on_client_advertise`.
+///
+/// The caller may optionally provide a message ID, which can be used in a subsequent call to
+/// `foxglove_gateway_remove_status`.
+///
+/// # Safety
+/// - `gateway` must be a valid pointer to a gateway started with `foxglove_gateway_start`.
+/// - `message` must be a valid UTF-8 string, which must remain valid for the duration of this
+///   call.
+/// - `id` must either be NULL, or a pointer to a valid UTF-8 string, which must remain valid for
+///   the duration of this call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn foxglove_gateway_send_status(
+    gateway: Option<&FoxgloveGateway>,
+    client_id: u32,
+    level: FoxgloveServerStatusLevel,
+    message: FoxgloveString,
+    id: Option<&FoxgloveString>,
+) -> FoxgloveError {
+    let Some(gateway) = gateway else {
+        return FoxgloveError::ValueError;
+    };
+    let Some(handle) = gateway.as_ref() else {
+        return FoxgloveError::SinkClosed;
+    };
+    let message = unsafe { message.as_utf8_str() };
+    let Ok(message) = message else {
+        return FoxgloveError::Utf8Error;
+    };
+    let id = id.map(|id| unsafe { id.as_utf8_str() }).transpose();
+    let Ok(id) = id else {
+        return FoxgloveError::Utf8Error;
+    };
+    let mut status = foxglove::remote_access::Status::new(level.into(), message);
+    if let Some(id) = id {
+        status = status.with_id(id);
+    }
+    handle.send_status(client_id.into(), status);
+    FoxgloveError::Ok
+}
+
 /// Removes status messages from all connected participants.
 ///
 /// Previously published status messages are referenced by ID.
@@ -1118,5 +1376,109 @@ pub extern "C" fn foxglove_gateway_publish_connection_graph(
     match handle.publish_connection_graph(graph.0.clone()) {
         Ok(_) => FoxgloveError::Ok,
         Err(e) => FoxgloveError::from(e),
+    }
+}
+
+#[cfg(test)]
+mod point_cloud_compression_tests {
+    use super::{
+        FoxgloveDracoEncodeOptions, FoxgloveDracoMethod, FoxglovePointCloudCompression,
+        FoxglovePointCloudCompressionMode,
+    };
+    use foxglove::draco::{DracoEncodeOptions, DracoMethod};
+    use foxglove::remote_access::PointCloudCompression;
+
+    #[test]
+    fn test_zero_initialized_struct_maps_to_sdk_default() {
+        // The documented ABI contract: a zero-initialized struct (mode 0) means "compress
+        // this channel with the SDK default settings".
+        let compression: FoxglovePointCloudCompression = unsafe { std::mem::zeroed() };
+        assert!(matches!(
+            compression.mode,
+            FoxglovePointCloudCompressionMode::Default
+        ));
+        // Likewise, zero in the method field is the default kd-tree encoding.
+        assert_eq!(compression.draco.method, FoxgloveDracoMethod::KdTree);
+        assert_eq!(
+            compression.to_compression_options("/cloud"),
+            Some(PointCloudCompression::default())
+        );
+    }
+
+    #[test]
+    fn test_disabled_maps_to_opt_out() {
+        let compression = FoxglovePointCloudCompression {
+            mode: FoxglovePointCloudCompressionMode::Disabled,
+            draco: FoxgloveDracoEncodeOptions {
+                quantization_bits: 12,
+                method: FoxgloveDracoMethod::KdTree,
+            },
+        };
+        assert_eq!(compression.to_compression_options("/cloud"), None);
+    }
+
+    #[test]
+    fn test_draco_maps_quantization_bits() {
+        let compression = FoxglovePointCloudCompression {
+            mode: FoxglovePointCloudCompressionMode::Draco,
+            draco: FoxgloveDracoEncodeOptions {
+                quantization_bits: 14,
+                method: FoxgloveDracoMethod::KdTree,
+            },
+        };
+        let expected = DracoEncodeOptions::builder()
+            .quantization_bits(14)
+            .build()
+            .unwrap();
+        assert_eq!(
+            compression.to_compression_options("/cloud"),
+            Some(PointCloudCompression::Draco(expected))
+        );
+    }
+
+    #[test]
+    fn test_draco_maps_sequential_method() {
+        let compression = FoxglovePointCloudCompression {
+            mode: FoxglovePointCloudCompressionMode::Draco,
+            draco: FoxgloveDracoEncodeOptions {
+                quantization_bits: 14,
+                method: FoxgloveDracoMethod::Sequential,
+            },
+        };
+        let expected = DracoEncodeOptions::builder()
+            .quantization_bits(14)
+            .method(DracoMethod::Sequential)
+            .build()
+            .unwrap();
+        assert_eq!(
+            compression.to_compression_options("/cloud"),
+            Some(PointCloudCompression::Draco(expected))
+        );
+    }
+
+    #[test]
+    fn test_out_of_range_quantization_bits_repaired() {
+        // The documented ABI contract: out-of-range bits are repaired rather than failing
+        // the channel — 0 delivers it unmodified, values above the cap clamp to it.
+        let draco = |quantization_bits| FoxglovePointCloudCompression {
+            mode: FoxglovePointCloudCompressionMode::Draco,
+            draco: FoxgloveDracoEncodeOptions {
+                quantization_bits,
+                method: FoxgloveDracoMethod::KdTree,
+            },
+        };
+
+        assert_eq!(draco(0).to_compression_options("/cloud"), None);
+
+        let clamped = DracoEncodeOptions::builder()
+            .quantization_bits(foxglove::draco::MAX_QUANTIZATION_BITS)
+            .build()
+            .unwrap();
+        for bits in [31, u8::MAX] {
+            assert_eq!(
+                draco(bits).to_compression_options("/cloud"),
+                Some(PointCloudCompression::Draco(clamped))
+            );
+        }
     }
 }

@@ -83,6 +83,21 @@
         ]
       }
     },
+    "metadata": {
+      "type": "array",
+      "description": "Metadata associated with this recording.",
+      "items": {
+        "type": "object",
+        "required": ["name", "metadata"],
+        "properties": {
+          "name": { "type": "string" },
+          "metadata": {
+            "type": "object",
+            "additionalProperties": { "type": "string" }
+          }
+        }
+      }
+    },
     "name": {
       "type": "string",
       "description": "A human-readable name to associate with this recording."

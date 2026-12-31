@@ -23,6 +23,7 @@ jobs:
             wheels:
               - 'python/**'
               - '.github/workflows/python.yml'
+              - '.github/actions/**'
 
   lint:
     runs-on: ubuntu-latest
@@ -33,7 +34,7 @@ jobs:
         with:
           python-version: "3.10"
 
-      - uses: astral-sh/setup-uv@v7
+      - uses: astral-sh/setup-uv@v10.4.0
       - run: make -f Container.mk lint-python
 
   lint-and-test-sdk:
@@ -44,91 +45,26 @@ jobs:
 
       - name: Install common dependencies
         uses: ./.github/actions/common-deps
+        with:
+          # The torch and ray extras install pyarrow and Ray only on 3.11 or later. The wheel jobs
+          # below test the SDK itself on 3.10.
+          python-version: "3.11"
+
+      - uses: ./.github/actions/setup-clang
 
       - run: corepack enable
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           cache: yarn
 
       - run: make -f Container.mk test-python
 
-  playground-wasm:
-    runs-on: ubuntu-latest
-    needs: [sdist]
-    steps:
-      - name: Download sdist
-        uses: actions/download-artifact@v8
-        with:
-          name: wheels-sdist
-      - name: Unpack sdist
-        run: tar xzf foxglove_sdk-*.tar.gz --strip-components 1
-
-      - uses: astral-sh/setup-uv@v7
-      - uses: actions-rust-lang/setup-rust-toolchain@v1
-        with:
-          target: wasm32-unknown-emscripten
-
-      - name: Set up Emscripten
+      - name: Test Cap'n Proto MCAP and WebSocket interoperability
         run: |
-          git clone https://github.com/emscripten-core/emsdk.git
-          # Must match the Emscripten version bundled by the `pyodide` package in
-          # playground/package.json, or Pyodide will refuse to load this wheel.
-          ./emsdk/emsdk install 5.0.3
-          ./emsdk/emsdk activate 5.0.3
-          echo "$(pwd)/emsdk" >> $GITHUB_PATH
-          echo "$(pwd)/emsdk/upstream/emscripten" >> $GITHUB_PATH
-
-      - name: Build wheel
-        # Maturin's PEP 517 backend doesn't support cross-compilation, so we run `maturin
-        # build` directly, as we do when building wheels with `PyO3/maturin-action`.
-        run: uv run maturin build --release --out dist --target wasm32-unknown-emscripten -i python3.12
-        env:
-          CFLAGS: "-fPIC"
-          MATURIN_NO_MISSING_BUILD_BACKEND_WARNING: 1
-          MATURIN_PYEMSCRIPTEN_PLATFORM_VERSION: "2026_0"
-
-      - name: Upload wheel
-        uses: actions/upload-artifact@v7
-        with:
-          name: playground-wasm
-          path: dist
-
-  playground:
-    runs-on: ubuntu-latest
-    needs: [playground-wasm]
-    defaults:
-      run:
-        working-directory: playground
-    permissions:
-      deployments: write
-    steps:
-      - uses: actions/checkout@v7
-      - run: corepack enable
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: yarn
-      - name: Download wheel
-        uses: actions/download-artifact@v8
-        with:
-          name: playground-wasm
-          path: playground/public
-      - run: yarn install
-      - run: yarn build
-      - uses: cloudflare/pages-action@v1.5.0
-        # Only run if not a fork, and not a dependabot PR, since we do not have
-        # access to secrets in these environments.
-        if: ${{ !github.event.pull_request.head.repo.fork && github.actor != 'dependabot[bot]' }}
-        id: deploy
-        with:
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          gitHubToken: ${{ secrets.FOXGLOVEBOT_GITHUB_TOKEN }}
-          wranglerVersion: "3"
-          branch: ${{ github.head_ref || github.ref_name }}
-          projectName: foxglove-sdk-playground
-          directory: playground/dist
+          bash "$GITHUB_WORKSPACE/.github/scripts/apt-retry.sh" --no-install-recommends capnproto libcapnp-dev
+          uv --directory python/foxglove-sdk run --locked --group capnproto-tests \
+            pytest -o testpaths= ../foxglove-sdk-examples/capnproto/test_recordings.py
 
   schemas:
     runs-on: ubuntu-latest
@@ -148,13 +84,13 @@ jobs:
 
       - name: Install Flatbuffer compiler
         run: |
-          curl -LO https://github.com/google/flatbuffers/releases/download/v23.1.21/Linux.flatc.binary.clang++-12.zip
-          echo "359dbbf56153cc1b022170a228adfde4199f67dc  Linux.flatc.binary.clang++-12.zip" | shasum -a 1 -c
-          unzip Linux.flatc.binary.clang++-12.zip
-          rm Linux.flatc.binary.clang++-12.zip
+          curl -LO https://github.com/google/flatbuffers/releases/download/v25.12.19/Linux.flatc.binary.clang++-18.zip
+          echo "e19243c6824e798dbc4c8b9e426240391ea928f9  Linux.flatc.binary.clang++-18.zip" | shasum -a 1 -c
+          unzip Linux.flatc.binary.clang++-18.zip
+          rm Linux.flatc.binary.clang++-18.zip
           sudo mv flatc /usr/local/bin
 
-      - uses: astral-sh/setup-uv@v7
+      - uses: astral-sh/setup-uv@v10.4.0
 
       - run: make -f Container.mk build-python-schemas
 
@@ -191,25 +127,23 @@ jobs:
             target: x86_64
             manylinux: "2_28"
             extra-args: --features pyo3/extension-module,remote-access,require-cuda
-            before-script: |
-              if command -v apt-get; then
-                apt-get update
-                apt-get install -y libva-dev nvidia-cuda-dev
-                ln -snf /usr /usr/local/cuda
-              elif command -v yum; then
-                yum install -y libva-devel yum-utils
-                arch=$(uname -m)
-                case "$arch" in
-                  aarch64) cuda_arch=sbsa ;;
-                  *) cuda_arch="$arch" ;;
-                esac
-                yum-config-manager --add-repo "https://developer.download.nvidia.com/compute/cuda/repos/rhel8/${cuda_arch}/cuda-rhel8.repo"
-                yum install -y cuda-cudart-devel-12-6 cuda-driver-devel-12-6
-                ln -snf /usr/local/cuda-12.6 /usr/local/cuda
-              else
-                echo "No supported package manager found"
+            # manylinux_2_28 is AlmaLinux 8, whose AppStream provides clang 21.
+            before-script: &manylinux-remote-access-before-script |
+              yum install -y libva-devel yum-utils clang
+              clang_major=$(clang -dumpversion | cut -d. -f1)
+              if [ "$clang_major" -lt 21 ]; then
+                echo "webrtc-sys requires clang >= 21, found $(clang -dumpversion)"
                 exit 1
               fi
+              export CC=clang CXX=clang++
+              arch=$(uname -m)
+              case "$arch" in
+                aarch64) cuda_arch=sbsa ;;
+                *) cuda_arch="$arch" ;;
+              esac
+              yum-config-manager --add-repo "https://developer.download.nvidia.com/compute/cuda/repos/rhel8/${cuda_arch}/cuda-rhel8.repo"
+              yum install -y cuda-cudart-devel-12-6 cuda-driver-devel-12-6
+              ln -snf /usr/local/cuda-12.6 /usr/local/cuda
             artifact-suffix: "-2_28"
             test: true
             remote_access: true
@@ -222,25 +156,7 @@ jobs:
             target: aarch64
             manylinux: "2_28"
             extra-args: --features pyo3/extension-module,remote-access,require-cuda
-            before-script: |
-              if command -v apt-get; then
-                apt-get update
-                apt-get install -y libva-dev nvidia-cuda-dev
-                ln -snf /usr /usr/local/cuda
-              elif command -v yum; then
-                yum install -y libva-devel yum-utils
-                arch=$(uname -m)
-                case "$arch" in
-                  aarch64) cuda_arch=sbsa ;;
-                  *) cuda_arch="$arch" ;;
-                esac
-                yum-config-manager --add-repo "https://developer.download.nvidia.com/compute/cuda/repos/rhel8/${cuda_arch}/cuda-rhel8.repo"
-                yum install -y cuda-cudart-devel-12-6 cuda-driver-devel-12-6
-                ln -snf /usr/local/cuda-12.6 /usr/local/cuda
-              else
-                echo "No supported package manager found"
-                exit 1
-              fi
+            before-script: *manylinux-remote-access-before-script
             artifact-suffix: "-2_28"
             test: true
             remote_access: true
@@ -474,16 +390,64 @@ jobs:
           cd wheel-test
           python -m pytest -v tests
 
+  emscripten:
+    runs-on: ubuntu-latest
+    needs: [changes, sdist]
+    if: needs.changes.outputs.wheels == 'true'
+    steps:
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Download sdist
+        uses: actions/download-artifact@v8
+        with:
+          name: wheels-sdist
+      - name: Unpack sdist
+        run: tar xzf foxglove_sdk-*.tar.gz --strip-components 1
+
+      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          target: wasm32-unknown-emscripten
+
+      - name: Set up Emscripten
+        env:
+          # Emscripten must match the pyemscripten_2026_0 ABI (Pyodide 314.x).
+          # https://pyodide.org/en/stable/development/abi/314.html
+          EMSDK_VERSION: "5.0.3"
+        run: |
+          git clone --depth 1 --branch "$EMSDK_VERSION" https://github.com/emscripten-core/emsdk.git
+          ./emsdk/emsdk install "$EMSDK_VERSION"
+          ./emsdk/emsdk activate "$EMSDK_VERSION"
+          echo "$(pwd)/emsdk" >> $GITHUB_PATH
+          echo "$(pwd)/emsdk/upstream/emscripten" >> $GITHUB_PATH
+
+      - name: Build wheel
+        # Maturin's PEP 517 backend doesn't support cross-compilation, so invoke
+        # maturin directly against the sdist, as in the other wheel jobs.
+        run: uv run maturin build --release --out dist --target wasm32-unknown-emscripten -i python3.12
+        env:
+          CFLAGS: "-fPIC"
+          MATURIN_NO_MISSING_BUILD_BACKEND_WARNING: 1
+          MATURIN_PYEMSCRIPTEN_PLATFORM_VERSION: "2026_0"
+
+      - name: Upload wheel
+        uses: actions/upload-artifact@v7
+        with:
+          name: wheels-emscripten
+          path: dist/*.whl
+          if-no-files-found: error
+
   sdist:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: actions-rust-lang/setup-rust-toolchain@v1
-      - uses: astral-sh/setup-uv@v7
+      - uses: astral-sh/setup-uv@v10.4.0
       - run: corepack enable
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           cache: yarn
       - name: Build sdist
         run: uv build --sdist
@@ -520,24 +484,35 @@ jobs:
   release:
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/sdk/v')
-    needs: [linux, musllinux, windows, macos, sdist]
+    needs: [linux, musllinux, windows, macos, emscripten, sdist]
     permissions:
       id-token: write
       contents: write
       attestations: write
     steps:
+      # pypa/gh-action-pypi-publish uploads every file in a single directory, so
+      # merge the per-platform wheel artifacts and the sdist into one.
       - uses: actions/download-artifact@v8
         with:
-          path: python/foxglove-sdk
-      - uses: astral-sh/setup-uv@v7
-      - run: find python/foxglove-sdk/wheels-*
+          pattern: wheels-*
+          merge-multiple: true
+          path: python/foxglove-sdk/dist
+      - run: ls -l python/foxglove-sdk/dist
+      # This attestation is stored on GitHub and can be verified with
+      # `gh attestation verify`. It is not uploaded to PyPI.
       - name: Generate artifact attestation
         uses: actions/attest-build-provenance@v4
         with:
-          subject-path: "python/foxglove-sdk/wheels-*/*"
+          subject-path: "python/foxglove-sdk/dist/*"
+      # Publishing via Trusted Publishing also generates and uploads PEP 740
+      # attestations, which is what PyPI uses to show provenance for each file.
+      # `uv publish` can upload existing PEP 740 attestations but can't generate
+      # them, and the GitHub attestation above is not in that format.
       - name: Publish to PyPI
-        run: uv publish --check-url https://pypi.org/simple/ wheels-*/*
-        working-directory: python/foxglove-sdk
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: python/foxglove-sdk/dist
+          skip-existing: true
 
   test-sdk-examples:
     runs-on: ubuntu-latest
@@ -550,11 +525,11 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.10"
-      - uses: astral-sh/setup-uv@v7
+      - uses: astral-sh/setup-uv@v10.4.0
       - run: corepack enable
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           cache: yarn
       - run: yarn install
       - run: yarn run-python-sdk-examples
@@ -576,8 +551,7 @@ jobs:
         musllinux,
         windows,
         macos,
-        playground-wasm,
-        playground,
+        emscripten,
         test-sdk-examples,
       ]
     if: always()

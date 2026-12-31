@@ -96,6 +96,10 @@ private:
   std::unique_ptr<foxglove::WebSocketServer> _server;
   std::unique_ptr<foxglove::SystemInfoPublisher> _sysinfoPublisher;
   std::unordered_map<ChannelId, foxglove::RawChannel> _channels;
+  // Channels on the server context that do not proxy a ROS topic (for example, the SDK's system
+  // info channel). Their data is sourced elsewhere, so client subscriptions to them need no ROS
+  // subscription. Guarded by _subscriptionsMutex.
+  std::unordered_set<ChannelId> _nonRosChannelIds;
 
   // One shared ROS subscription per channel, reference-counted by client subscriptions
   struct CachedMessage {
@@ -117,13 +121,19 @@ private:
   };
   std::unordered_map<ChannelId, ChannelSubscription> _subscriptions;
 
+  using ClientChannelSet = std::unordered_set<ChannelAndClientId, PairHash>;
+
   std::unordered_map<ChannelAndClientId, ClientAdvertisement, PairHash> _clientAdvertisedTopics;
+  // Client channels rejected by client_topic_whitelist; their messages are dropped silently.
+  // Unadvertising one removes the error status its client was sent.
+  ClientChannelSet _rejectedClientChannels;
   foxglove::WebSocketServerCapabilities _capabilities;
 
 #ifdef FOXGLOVE_REMOTE_ACCESS
   std::unique_ptr<foxglove::RemoteAccessGateway> _gateway;
   std::unordered_map<ChannelAndClientId, ClientAdvertisement, PairHash>
     _gatewayClientAdvertisedTopics;
+  ClientChannelSet _gatewayRejectedClientChannels;
 #endif
   ServicesByType _advertisedServices;
   std::unordered_map<std::string, GenericClient::SharedPtr> _serviceClients;
@@ -132,10 +142,15 @@ private:
   foxglove_bridge::MessageDefinitionCache _messageDefinitionCache;
   std::vector<std::regex> _topicWhitelistPatterns;
   std::vector<std::regex> _serviceWhitelistPatterns;
+  std::vector<std::regex> _clientTopicWhitelistPatterns;
   std::vector<std::regex> _assetUriAllowlistPatterns;
   std::vector<std::regex> _bestEffortQosTopicWhiteListPatterns;
 #ifdef FOXGLOVE_REMOTE_ACCESS
   std::vector<std::regex> _videoTranscodeTopicDenyPatterns;
+  std::vector<std::regex> _pointCloudCompressionTopicDenyPatterns;
+  uint8_t _pointCloudCompressionQuantizationBits =
+    DEFAULT_POINT_CLOUD_COMPRESSION_QUANTIZATION_BITS;
+  foxglove::DracoMethod _pointCloudCompressionMethod = foxglove::DracoMethod::KdTree;
 #endif
   std::shared_ptr<ParameterInterface> _paramInterface;
   rclcpp::CallbackGroup::SharedPtr _subscriptionCallbackGroup;
@@ -238,8 +253,22 @@ private:
   void removeOrDecrementSubscription(ChannelId channelId, ClientId clientId, bool isGateway);
   void removeOrDecrementSubscriptionLocked(ChannelId channelId, ClientId clientId, bool isGateway);
 
+  enum class ClientTransport {
+    WebSocket,
+#ifdef FOXGLOVE_REMOTE_ACCESS
+    Gateway,
+#endif
+  };
+
   // Shared helpers for client publish (used by both WebSocket and gateway paths).
   // Must be called with _clientAdvertisementsMutex held. May throw.
+
+  // Returns whether client_topic_whitelist allows a client to publish on the resolved
+  // `topicName`. Otherwise rejects the client channel: logs a warning, sends the client an error
+  // status (removed again on unadvertise), and records the channel so that the message handlers
+  // drop its messages silently.
+  bool admitClientChannel(ClientTransport transport, ClientId clientId, ChannelId channelId,
+                          const std::string& topicName);
   ClientAdvertisement createClientPublisher(const std::string& topicName,
                                             const std::string& topicType,
                                             const std::string& encoding,
@@ -279,6 +308,8 @@ private:
   void gatewayConnectionStatusChanged(foxglove::RemoteAccessConnectionStatus status);
   foxglove::QosProfile classifyRemoteAccessQos(const foxglove::ChannelDescriptor& channel);
   bool shouldSuppressRemoteAccessVideoTranscode(const foxglove::ChannelDescriptor& channel);
+  foxglove::PointCloudCompression selectRemoteAccessPointCloudCompression(
+    const foxglove::ChannelDescriptor& channel);
 #endif
 };
 
