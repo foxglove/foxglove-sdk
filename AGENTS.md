@@ -163,4 +163,4 @@ The core SDK is written in Rust, with bindings for Python and C/C++, plus TypeSc
 - Write tests for new features and bug fixes
 - Run the checks, formatting, and lints for the relevant language(s) specified in this file.
   - **Before pushing**, run applicable tests and auto-fixes on changed files
-- For public-facing changes, check that the PR description, changelog, and relevant user docs agree with the implemented behavior. Describe user-visible behavior changes, including what users observe when input is rejected. For features that depend on a downstream app, client, or release, verify and state where the feature is available.
+- For public-facing changes, check that the PR description, changelog, and relevant user docs agree with the implemented behavior.
