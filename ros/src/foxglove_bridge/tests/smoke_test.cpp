@@ -829,6 +829,55 @@ TEST(SmokeTest, receiveMessagesOfMultipleTransientLocalPublishers) {
   spinnerThread.join();
 }
 
+TEST(SmokeTest, receiveLatchedMessageOfPublisherDiscoveredAfterSubscribing) {
+  const std::string topicName = "/latched_late_publisher";
+  auto node = rclcpp::Node::make_shared("node");
+
+  // A subscription makes the topic known, so that it is advertised before it has a publisher.
+  auto sub = node->create_subscription<std_msgs::msg::String>(
+    topicName, rclcpp::QoS{rclcpp::KeepLast(1lu)},
+    [](std::shared_ptr<const std_msgs::msg::String>) {});
+
+  const foxglove::test::SubscriptionId subscriptionId = 1;
+  auto earlyClient = std::make_shared<foxglove::test::Client<websocketpp::config::asio_client>>();
+  auto earlyChannelFuture = earlyClient->waitForChannel(topicName);
+  ASSERT_EQ(std::future_status::ready, earlyClient->connect(URI).wait_for(DEFAULT_TIMEOUT));
+  ASSERT_EQ(std::future_status::ready, earlyChannelFuture.wait_for(DEFAULT_TIMEOUT));
+  auto earlyMsgFuture = earlyClient->waitForChannelMsg(subscriptionId);
+  earlyClient->subscribe({{subscriptionId, earlyChannelFuture.get().id}});
+
+  // Give the bridge time to create its ROS subscription while the topic has no publisher.
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+
+  rclcpp::QoS qos = rclcpp::QoS{rclcpp::KeepLast(1lu)};
+  qos.reliable();
+  qos.transient_local();
+  auto pub = node->create_publisher<std_msgs::msg::String>(topicName, qos);
+  std_msgs::msg::String rosMsg;
+  rosMsg.data = "hello world";
+  pub->publish(rosMsg);
+
+  ASSERT_EQ(std::future_status::ready, earlyMsgFuture.wait_for(DEFAULT_TIMEOUT));
+  const auto earlyMsgData = earlyMsgFuture.get();
+  ASSERT_EQ(sizeof(HELLO_WORLD_CDR), earlyMsgData.size());
+  EXPECT_EQ(0, std::memcmp(HELLO_WORLD_CDR, earlyMsgData.data(), earlyMsgData.size()));
+
+  // A client that shares the existing ROS subscription gets the latched message as well.
+  auto lateClient = std::make_shared<foxglove::test::Client<websocketpp::config::asio_client>>();
+  auto lateChannelFuture = lateClient->waitForChannel(topicName);
+  ASSERT_EQ(std::future_status::ready, lateClient->connect(URI).wait_for(DEFAULT_TIMEOUT));
+  ASSERT_EQ(std::future_status::ready, lateChannelFuture.wait_for(DEFAULT_TIMEOUT));
+  auto lateMsgFuture = lateClient->waitForChannelMsg(subscriptionId);
+  lateClient->subscribe({{subscriptionId, lateChannelFuture.get().id}});
+  ASSERT_EQ(std::future_status::ready, lateMsgFuture.wait_for(DEFAULT_TIMEOUT));
+  const auto lateMsgData = lateMsgFuture.get();
+  ASSERT_EQ(sizeof(HELLO_WORLD_CDR), lateMsgData.size());
+  EXPECT_EQ(0, std::memcmp(HELLO_WORLD_CDR, lateMsgData.data(), lateMsgData.size()));
+
+  earlyClient->unsubscribe({subscriptionId});
+  lateClient->unsubscribe({subscriptionId});
+}
+
 TEST(FetchAssetTest, fetchExistingAsset) {
   auto wsClient = std::make_shared<foxglove::test::Client<websocketpp::config::asio_client>>();
   EXPECT_EQ(std::future_status::ready, wsClient->connect(URI).wait_for(DEFAULT_TIMEOUT));

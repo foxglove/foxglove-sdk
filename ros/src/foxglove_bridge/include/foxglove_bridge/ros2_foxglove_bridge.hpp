@@ -115,7 +115,11 @@ private:
     Subscription rosSubscription;
     std::unordered_set<ClientId> wsClientIds;
     std::unordered_set<ClientId> gatewayClientIds;
+    std::string datatype;
     rclcpp::QoS qos{10};
+    // The QoS was determined while the topic had no publishers, so it is re-evaluated once the
+    // first publisher is discovered.
+    bool qosDeterminedWithoutPublishers = false;
     // Per-publisher message cache for transient_local topics, replayed to late subscribers.
     std::map<Gid, PublisherCache> publisherCaches;
   };
@@ -297,6 +301,10 @@ private:
   TopicQosInfo collectTopicQosInfo(const std::string& topic);
 
   rclcpp::QoS determineQoS(const std::string& topic);
+
+  void initPublisherCaches(ChannelSubscription& channelSub, const std::string& topic);
+
+  void updateSubscriptionQos();
 
 #ifdef FOXGLOVE_REMOTE_ACCESS
   void gatewaySubscribe(uint32_t clientId, const foxglove::ChannelDescriptor& channel);

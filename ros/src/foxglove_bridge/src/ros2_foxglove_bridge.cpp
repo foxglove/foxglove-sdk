@@ -526,6 +526,7 @@ void FoxgloveBridge::rosgraphPollThread() {
         RCLCPP_DEBUG(this->get_logger(), "rosgraph change detected");
         const auto topicNamesAndTypes = get_topic_names_and_types();
         updateAdvertisedTopics(topicNamesAndTypes);
+        updateSubscriptionQos();
         updateAdvertisedServices();
         if (_graphSubscriptionCount > 0) {
           updateConnectionGraph(topicNamesAndTypes);
@@ -1027,19 +1028,17 @@ void FoxgloveBridge::createOrIncrementSubscriptionLocked(ChannelId channelId, Cl
       }
       datatype = topicIt->second.front();
     }
+    // Count before determining the QoS: a publisher that shows up in between only causes a
+    // redundant re-evaluation, whereas the opposite order could miss it.
+    const bool hasPublishers = this->count_publishers(topic) > 0;
     const rclcpp::QoS qos = determineQoS(topic);
 
     ChannelSubscription channelSub;
     channelSub.rosSubscription = createRosSubscription(channelId, topic, datatype, qos);
+    channelSub.datatype = datatype;
     channelSub.qos = qos;
-
-    if (qos.durability() == rclcpp::DurabilityPolicy::TransientLocal) {
-      for (const auto& pub : this->get_publishers_info_by_topic(topic)) {
-        Gid gid = pub.endpoint_gid();
-        channelSub.publisherCaches[gid].maxMessages =
-          std::max(static_cast<size_t>(1), pub.qos_profile().depth());
-      }
-    }
+    channelSub.qosDeterminedWithoutPublishers = !hasPublishers;
+    initPublisherCaches(channelSub, topic);
 
     auto [it, inserted] = _subscriptions.emplace(channelId, std::move(channelSub));
     subIt = it;
@@ -1064,6 +1063,55 @@ void FoxgloveBridge::createOrIncrementSubscriptionLocked(ChannelId channelId, Cl
     subIt->second.gatewayClientIds.insert(clientId);
   } else {
     subIt->second.wsClientIds.insert(clientId);
+  }
+}
+
+void FoxgloveBridge::initPublisherCaches(ChannelSubscription& channelSub,
+                                         const std::string& topic) {
+  if (channelSub.qos.durability() != rclcpp::DurabilityPolicy::TransientLocal) {
+    return;
+  }
+  for (const auto& pub : this->get_publishers_info_by_topic(topic)) {
+    Gid gid = pub.endpoint_gid();
+    channelSub.publisherCaches[gid].maxMessages =
+      std::max(static_cast<size_t>(1), pub.qos_profile().depth());
+  }
+}
+
+void FoxgloveBridge::updateSubscriptionQos() {
+  std::lock_guard<std::mutex> lock(_subscriptionsMutex);
+
+  for (auto& [channelId, channelSub] : _subscriptions) {
+    if (!channelSub.qosDeterminedWithoutPublishers) {
+      continue;
+    }
+    const auto channelIt = _channels.find(channelId);
+    if (channelIt == _channels.end()) {
+      continue;
+    }
+    const std::string topic(channelIt->second.topic());
+    if (this->count_publishers(topic) == 0) {
+      continue;
+    }
+    channelSub.qosDeterminedWithoutPublishers = false;
+
+    // Without publishers the subscription is best_effort and volatile. A subscription like that
+    // never receives the messages a transient_local publisher has already published, and can
+    // drop messages of a reliable publisher, so it is replaced by one matching the publishers.
+    const rclcpp::QoS qos = determineQoS(topic);
+    if (qos.reliability() == channelSub.qos.reliability() &&
+        qos.durability() == channelSub.qos.durability()) {
+      continue;
+    }
+
+    channelSub.rosSubscription = createRosSubscription(channelId, topic, channelSub.datatype, qos);
+    channelSub.qos = qos;
+    initPublisherCaches(channelSub, topic);
+
+    RCLCPP_INFO(this->get_logger(),
+                "Recreated ROS subscription on %s (%s) for channel %" PRIu64
+                " with the QoS of its publishers",
+                topic.c_str(), channelSub.datatype.c_str(), static_cast<uint64_t>(channelId));
   }
 }
 
