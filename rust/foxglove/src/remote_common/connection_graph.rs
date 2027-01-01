@@ -126,6 +126,19 @@ impl ConnectionGraph {
             });
         }
 
+        // Topics that lost all publishers but still have subscribers are not removed, so send an
+        // empty publisher list to clear the previous publishers.
+        for name in self.published_topics.keys() {
+            if !other.published_topics.contains_key(name)
+                && other.subscribed_topics.contains_key(name)
+            {
+                diff.published_topics.push(PublishedTopic {
+                    name: name.clone(),
+                    publisher_ids: vec![],
+                });
+            }
+        }
+
         // Get new or changed subscribed topics
         for (name, subscriber_ids) in &other.subscribed_topics {
             if let Some(self_subscriber_ids) = self.subscribed_topics.get(name)
@@ -139,6 +152,19 @@ impl ConnectionGraph {
                 name: name.clone(),
                 subscriber_ids: subscriber_ids.iter().cloned().collect(),
             });
+        }
+
+        // Topics that lost all subscribers but still have publishers are not removed, so send an
+        // empty subscriber list to clear the previous subscribers.
+        for name in self.subscribed_topics.keys() {
+            if !other.subscribed_topics.contains_key(name)
+                && other.published_topics.contains_key(name)
+            {
+                diff.subscribed_topics.push(SubscribedTopic {
+                    name: name.clone(),
+                    subscriber_ids: vec![],
+                });
+            }
         }
 
         // Get new or changed advertised services
@@ -343,6 +369,64 @@ mod tests {
                 advertised_services: vec![AdvertisedService::new("service2", ["provider2"])],
                 removed_topics: vec!["topic1".into()],
                 removed_services: vec!["service1".into()],
+            }
+        );
+    }
+
+    #[test]
+    fn test_topic_loses_publishers_keeps_subscribers() {
+        let mut graph = ConnectionGraph::new();
+        graph.published_topics.insert(
+            "topic1".to_string(),
+            HashSet::from(["publisher1".to_string()]),
+        );
+        graph.subscribed_topics.insert(
+            "topic1".to_string(),
+            HashSet::from(["subscriber1".to_string()]),
+        );
+
+        let mut updated = ConnectionGraph::new();
+        updated.subscribed_topics.insert(
+            "topic1".to_string(),
+            HashSet::from(["subscriber1".to_string()]),
+        );
+
+        let diff = graph.update(updated);
+
+        assert_eq!(
+            diff,
+            ConnectionGraphUpdate {
+                published_topics: vec![PublishedTopic::new("topic1", Vec::<String>::new())],
+                ..Default::default()
+            }
+        );
+    }
+
+    #[test]
+    fn test_topic_loses_subscribers_keeps_publishers() {
+        let mut graph = ConnectionGraph::new();
+        graph.published_topics.insert(
+            "topic1".to_string(),
+            HashSet::from(["publisher1".to_string()]),
+        );
+        graph.subscribed_topics.insert(
+            "topic1".to_string(),
+            HashSet::from(["subscriber1".to_string()]),
+        );
+
+        let mut updated = ConnectionGraph::new();
+        updated.published_topics.insert(
+            "topic1".to_string(),
+            HashSet::from(["publisher1".to_string()]),
+        );
+
+        let diff = graph.update(updated);
+
+        assert_eq!(
+            diff,
+            ConnectionGraphUpdate {
+                subscribed_topics: vec![SubscribedTopic::new("topic1", Vec::<String>::new())],
+                ..Default::default()
             }
         );
     }
