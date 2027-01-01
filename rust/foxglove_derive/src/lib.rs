@@ -166,6 +166,10 @@ fn validate_field_type(ty: &Type) -> Option<TokenStream> {
 /// **Important:** The derived schema is not designed for schema evolution. Reordering, inserting,
 /// or removing fields will silently break compatibility with previously recorded data.
 ///
+/// Enum variants are numbered by their discriminants. The schema of an enum without a zero
+/// discriminant has an additional `<EnumName>_UNSPECIFIED` value, because protobuf requires a zero
+/// value.
+///
 /// If you need backwards-compatible schemas, maintain an explicit `.proto` file and use a library
 /// like [prost](https://docs.rs/prost) to generate your types. You can then implement
 /// `Encode` manually for those types.
@@ -194,20 +198,21 @@ fn derive_enum_impl(input: &DeriveInput, data: &DataEnum) -> TokenStream {
         }
     }
 
-    // Generate variant name and number pairs for enum descriptor
-    let variant_descriptors = variants.iter().enumerate().map(|(i, v)| {
+    // Generate variant name and number pairs for enum descriptor. The number must be the
+    // discriminant, since that is what gets written for the field.
+    let variant_descriptors = variants.iter().map(|v| {
         let variant_ident = &v.ident;
         let variant_name = variant_ident.to_string();
-
-        let variant_value = i as i32;
 
         quote! {
             let mut value = ::foxglove::prost_types::EnumValueDescriptorProto::default();
             value.name = Some(String::from(#variant_name));
-            value.number = Some(#variant_value as i32);
+            value.number = Some(Self::#variant_ident {} as i32);
             enum_desc.value.push(value);
         }
     });
+
+    let unspecified_name = format!("{name}_UNSPECIFIED");
 
     // Generate implementation
     let expanded = quote! {
@@ -230,6 +235,17 @@ fn derive_enum_impl(input: &DeriveInput, data: &DataEnum) -> TokenStream {
                 enum_desc.name = Some(stringify!(#name).to_string());
 
                 #(#variant_descriptors)*
+
+                // The first value of a proto3 enum must be zero.
+                // https://protobuf.dev/programming-guides/proto3/#enum-default
+                if let Some(index) = enum_desc.value.iter().position(|value| value.number == Some(0)) {
+                    enum_desc.value[..=index].rotate_right(1);
+                } else {
+                    let mut value = ::foxglove::prost_types::EnumValueDescriptorProto::default();
+                    value.name = Some(String::from(#unspecified_name));
+                    value.number = Some(0);
+                    enum_desc.value.insert(0, value);
+                }
 
                 Some(enum_desc)
             }
