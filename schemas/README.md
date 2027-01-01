@@ -57,6 +57,7 @@ If the IDL does not support optional fields (e.g. ROS) you must specify a value 
 - [Quaternion](#quaternion)
 - [RawAudio](#rawaudio)
 - [RawImage](#rawimage)
+- [RobotModel](#robotmodel)
 - [SceneEntity](#sceneentity)
 - [SceneEntityDeletion](#sceneentitydeletion)
 - [SceneUpdate](#sceneupdate)
@@ -3214,6 +3215,57 @@ For each `encoding` value, the `data` field contains image pixel data serialized
   - Pixel brightness is represented as 16-bit unsigned little-endian integers. Rendering of these values is controlled in [Image panel color mode settings](https://docs.foxglove.dev/docs/visualization/panels/image#general).
   - `step` must be greater than or equal to `width` * 2.
 
+
+</td>
+</tr>
+</table>
+
+## RobotModel
+
+An articulated 3D robot model defined by a URDF, embedded in the message or referenced by URL. The URDF defines the link frames. The transform tree or `foxglove.JointStates` messages determine each link's pose.
+
+<table>
+  <tr>
+    <th>field</th>
+    <th>type</th>
+    <th>description</th>
+  </tr>
+<tr>
+<td><code>url</code></td>
+<td>
+
+string
+
+</td>
+<td>
+
+URL pointing to the robot description file. Exactly one of `url` or `data` must be non-empty. Relative resource paths in the description, such as mesh paths, are resolved against this URL.
+
+</td>
+</tr>
+<tr>
+<td><code>data</code></td>
+<td>
+
+bytes
+
+</td>
+<td>
+
+Embedded robot description. Exactly one of `url` or `data` must be non-empty. Embedded descriptions have no base URL. Use absolute URLs or resource URIs that the viewer can resolve independently.
+
+</td>
+</tr>
+<tr>
+<td><code>format</code></td>
+<td>
+
+string
+
+</td>
+<td>
+
+Required format for both `url` and `data`. Use `urdf` ([Unified Robot Description Format](https://wiki.ros.org/urdf/XML)) for a UTF-8 URDF. An empty value is invalid. The format is never inferred from the URL.
 
 </td>
 </tr>

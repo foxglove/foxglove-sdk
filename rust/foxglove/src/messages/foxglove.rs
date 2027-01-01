@@ -1336,6 +1336,23 @@ pub struct RawImage {
     #[cfg_attr(feature = "serde", serde(with = "crate::messages::serde_bytes"))]
     pub data: ::prost::bytes::Bytes,
 }
+/// An articulated 3D robot model defined by a URDF, embedded in the message or referenced by URL. The URDF defines the link frames. The transform tree or `foxglove.JointStates` messages determine each link's pose.
+///
+/// <https://docs.foxglove.dev/docs/visualization/message-schemas/robot-model>
+#[cfg_attr(feature = "serde", derive(::serde::Serialize, ::serde::Deserialize))]
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct RobotModel {
+    /// URL pointing to the robot description file. Exactly one of `url` or `data` must be non-empty. Relative resource paths in the description, such as mesh paths, are resolved against this URL.
+    #[prost(string, tag = "1")]
+    pub url: ::prost::alloc::string::String,
+    /// Embedded robot description. Exactly one of `url` or `data` must be non-empty. Embedded descriptions have no base URL. Use absolute URLs or resource URIs that the viewer can resolve independently.
+    #[prost(bytes = "bytes", tag = "2")]
+    #[cfg_attr(feature = "serde", serde(with = "crate::messages::serde_bytes"))]
+    pub data: ::prost::bytes::Bytes,
+    /// Required format for both `url` and `data`. Use `urdf` ([Unified Robot Description Format](<https://wiki.ros.org/urdf/XML>)) for a UTF-8 URDF. An empty value is invalid. The format is never inferred from the URL.
+    #[prost(string, tag = "3")]
+    pub format: ::prost::alloc::string::String,
+}
 /// A visual element in a 3D scene. An entity may be composed of multiple primitives which all share the same frame of reference.
 ///
 /// <https://docs.foxglove.dev/docs/visualization/message-schemas/scene-entity>

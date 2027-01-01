@@ -908,6 +908,23 @@ class RawImage:
         """Encodes the RawImage."""
         ...
 
+class RobotModel:
+    """
+    An articulated 3D robot model defined by a URDF, embedded in the message or referenced by URL. The URDF defines the link frames. The transform tree or `foxglove.JointStates` messages determine each link's pose.
+    """
+
+    def __new__(
+        cls, *, url: str = "", data: bytes = b"", format: str = ""
+    ) -> "RobotModel": ...
+    @staticmethod
+    def get_schema() -> Schema:
+        """Returns the RobotModel schema"""
+        ...
+
+    def encode(self) -> bytes:
+        """Encodes the RobotModel."""
+        ...
+
 class SceneEntity:
     """
     A visual element in a 3D scene. An entity may be composed of multiple primitives which all share the same frame of reference.
@@ -1178,6 +1195,7 @@ FoxgloveMessage = Union[
     Quaternion,
     RawAudio,
     RawImage,
+    RobotModel,
     SpherePrimitive,
     TextAnnotation,
     TextPrimitive,

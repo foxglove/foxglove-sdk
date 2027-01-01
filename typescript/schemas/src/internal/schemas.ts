@@ -1243,6 +1243,33 @@ const GeoJSON: FoxgloveMessageSchema = {
   ],
 };
 
+const RobotModel: FoxgloveMessageSchema = {
+  type: "message",
+  name: "RobotModel",
+  description:
+    "An articulated 3D robot model defined by a URDF, embedded in the message or referenced by URL. The URDF defines the link frames. The transform tree or `foxglove.JointStates` messages determine each link's pose.",
+  fields: [
+    {
+      name: "url",
+      type: { type: "primitive", name: "string" },
+      description:
+        "URL pointing to the robot description file. Exactly one of `url` or `data` must be non-empty. Relative resource paths in the description, such as mesh paths, are resolved against this URL.",
+    },
+    {
+      name: "data",
+      type: { type: "primitive", name: "bytes" },
+      description:
+        "Embedded robot description. Exactly one of `url` or `data` must be non-empty. Embedded descriptions have no base URL. Use absolute URLs or resource URIs that the viewer can resolve independently.",
+    },
+    {
+      name: "format",
+      type: { type: "primitive", name: "string" },
+      description:
+        "Required format for both `url` and `data`. Use `urdf` ([Unified Robot Description Format](https://wiki.ros.org/urdf/XML)) for a UTF-8 URDF. An empty value is invalid. The format is never inferred from the URL.",
+    },
+  ],
+};
+
 const NumericType: FoxgloveEnumSchema = {
   type: "enum",
   name: "NumericType",
@@ -2098,6 +2125,7 @@ export const foxgloveMessageSchemas = {
   Quaternion,
   RawAudio,
   RawImage,
+  RobotModel,
   SpherePrimitive,
   TextAnnotation,
   TextPrimitive,
