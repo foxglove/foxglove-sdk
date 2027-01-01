@@ -159,9 +159,9 @@ The bridge also advertises the `time` capability automatically when `use_sim_tim
 
 ### Diagnostic topics
 
-If `publish_client_count` is set to `true`, foxglove_bridge publishes the number of currently connected clients to the topic `/foxglove_bridge/client_count`.
+If `publish_client_count` is set to `true`, foxglove_bridge publishes the number of currently connected clients on the ROS topic `/foxglove_bridge/client_count`.
 
-If `sysinfo` is set to `true` (the default), foxglove_bridge publishes process and system statistics to the topic configured by `sysinfo_topic` (default `/foxglove_bridge/sysinfo`).
+If `sysinfo` is set to `true` (the default), the bridge sends process and system statistics directly to WebSocket clients on the Foxglove channel named by `sysinfo_topic` (default `/foxglove_bridge/sysinfo`). Subscribe to this channel through the bridge. It does not appear in `ros2 topic list`, even with `--include-hidden-topics`.
 
 ## For developers
 
