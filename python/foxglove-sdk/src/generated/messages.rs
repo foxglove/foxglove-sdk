@@ -3359,22 +3359,22 @@ impl From<RawImage> for foxglove::messages::RawImage {
     }
 }
 
-/// A robot description used to visualize an articulated 3D model. The description defines its own coordinate frames; the pose of each link is determined by the transform tree or by `foxglove.JointStates` messages.
+/// An articulated 3D robot model defined by a URDF, embedded in the message or referenced by URL. The URDF defines the link frames. The transform tree or `foxglove.JointStates` messages determine each link's pose.
 ///
 /// :param url: URL pointing to the robot description file. Exactly one of `url` or `data` must be non-empty. Relative resource paths in the description, such as mesh paths, are resolved against this URL.
 /// :param data: Embedded robot description. Exactly one of `url` or `data` must be non-empty. Embedded descriptions have no base URL. Use absolute URLs or resource URIs that the viewer can resolve independently.
 /// :param format: Required format for both `url` and `data`. Use `urdf` ([Unified Robot Description Format](https://wiki.ros.org/urdf/XML)) for a UTF-8 URDF. An empty value is invalid. The format is never inferred from the URL.
 ///
-/// See https://docs.foxglove.dev/docs/visualization/message-schemas/robot-description
+/// See https://docs.foxglove.dev/docs/visualization/message-schemas/robot-model
 #[pyclass(from_py_object, module = "foxglove.messages")]
 #[derive(Clone)]
-pub(crate) struct RobotDescription(pub(crate) foxglove::messages::RobotDescription);
+pub(crate) struct RobotModel(pub(crate) foxglove::messages::RobotModel);
 #[pymethods]
-impl RobotDescription {
+impl RobotModel {
     #[new]
     #[pyo3(signature = (*, url="", data=None, format="") )]
     fn new(url: &str, data: Option<Bound<'_, PyBytes>>, format: &str) -> Self {
-        Self(foxglove::messages::RobotDescription {
+        Self(foxglove::messages::RobotModel {
             url: url.to_string(),
             data: data
                 .map(|x| Bytes::copy_from_slice(x.as_bytes()))
@@ -3384,18 +3384,16 @@ impl RobotDescription {
     }
     fn __repr__(&self) -> String {
         format!(
-            "RobotDescription(url={:?}, data={:?}, format={:?})",
+            "RobotModel(url={:?}, data={:?}, format={:?})",
             self.0.url, self.0.data, self.0.format,
         )
     }
-    /// Returns the RobotDescription schema.
+    /// Returns the RobotModel schema.
     #[staticmethod]
     fn get_schema() -> PySchema {
-        foxglove::messages::RobotDescription::get_schema()
-            .unwrap()
-            .into()
+        foxglove::messages::RobotModel::get_schema().unwrap().into()
     }
-    /// Encodes the RobotDescription as protobuf.
+    /// Encodes the RobotModel as protobuf.
     fn encode<'a>(&self, py: Python<'a>) -> Bound<'a, PyBytes> {
         PyBytes::new_with(
             py,
@@ -3411,8 +3409,8 @@ impl RobotDescription {
     }
 }
 
-impl From<RobotDescription> for foxglove::messages::RobotDescription {
-    fn from(value: RobotDescription) -> Self {
+impl From<RobotModel> for foxglove::messages::RobotModel {
+    fn from(value: RobotModel) -> Self {
         value.0
     }
 }
@@ -3854,7 +3852,7 @@ pub fn register_submodule(parent_module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<Quaternion>()?;
     module.add_class::<RawAudio>()?;
     module.add_class::<RawImage>()?;
-    module.add_class::<RobotDescription>()?;
+    module.add_class::<RobotModel>()?;
     module.add_class::<SpherePrimitive>()?;
     module.add_class::<TextAnnotation>()?;
     module.add_class::<TextPrimitive>()?;

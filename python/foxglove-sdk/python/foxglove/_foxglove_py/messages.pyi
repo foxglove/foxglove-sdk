@@ -908,21 +908,21 @@ class RawImage:
         """Encodes the RawImage."""
         ...
 
-class RobotDescription:
+class RobotModel:
     """
-    A robot description used to visualize an articulated 3D model. The description defines its own coordinate frames; the pose of each link is determined by the transform tree or by `foxglove.JointStates` messages.
+    An articulated 3D robot model defined by a URDF, embedded in the message or referenced by URL. The URDF defines the link frames. The transform tree or `foxglove.JointStates` messages determine each link's pose.
     """
 
     def __new__(
         cls, *, url: str = "", data: bytes = b"", format: str = ""
-    ) -> "RobotDescription": ...
+    ) -> "RobotModel": ...
     @staticmethod
     def get_schema() -> Schema:
-        """Returns the RobotDescription schema"""
+        """Returns the RobotModel schema"""
         ...
 
     def encode(self) -> bytes:
-        """Encodes the RobotDescription."""
+        """Encodes the RobotModel."""
         ...
 
 class SceneEntity:
@@ -1195,7 +1195,7 @@ FoxgloveMessage = Union[
     Quaternion,
     RawAudio,
     RawImage,
-    RobotDescription,
+    RobotModel,
     SpherePrimitive,
     TextAnnotation,
     TextPrimitive,

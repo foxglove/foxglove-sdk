@@ -39,7 +39,7 @@ from .messages import (
     Quaternion,
     RawAudio,
     RawImage,
-    RobotDescription,
+    RobotModel,
     SceneEntity,
     SceneEntityDeletion,
     SceneUpdate,
@@ -2598,9 +2598,9 @@ class RawImageChannel:
         """Log a Foxglove RawImage message on the channel."""
         ...
 
-class RobotDescriptionChannel:
+class RobotModelChannel:
     """
-    A channel for logging RobotDescription messages
+    A channel for logging RobotModel messages
 
     You should choose a unique topic name per channel.
     """
@@ -2611,7 +2611,7 @@ class RobotDescriptionChannel:
         *,
         metadata: dict[str, str] | None = None,
         context: Context | None = None,
-    ) -> "RobotDescriptionChannel": ...
+    ) -> "RobotModelChannel": ...
     def id(self) -> int:
         """The unique ID of the channel."""
         ...
@@ -2657,12 +2657,12 @@ class RobotDescriptionChannel:
 
     def log(
         self,
-        message: "RobotDescription",
+        message: "RobotModel",
         *,
         log_time: int | None = None,
         sink_id: int | None = None,
     ) -> None:
-        """Log a Foxglove RobotDescription message on the channel."""
+        """Log a Foxglove RobotModel message on the channel."""
         ...
 
 class SceneEntityChannel:

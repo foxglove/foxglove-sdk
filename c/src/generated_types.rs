@@ -7607,9 +7607,9 @@ pub unsafe extern "C" fn foxglove_raw_image_encode(
     }
 }
 
-/// A robot description used to visualize an articulated 3D model. The description defines its own coordinate frames; the pose of each link is determined by the transform tree or by `foxglove.JointStates` messages.
+/// An articulated 3D robot model defined by a URDF, embedded in the message or referenced by URL. The URDF defines the link frames. The transform tree or `foxglove.JointStates` messages determine each link's pose.
 #[repr(C)]
-pub struct RobotDescription {
+pub struct RobotModel {
     /// URL pointing to the robot description file. Exactly one of `url` or `data` must be non-empty. Relative resource paths in the description, such as mesh paths, are resolved against this URL.
     pub url: FoxgloveString,
 
@@ -7622,13 +7622,13 @@ pub struct RobotDescription {
 }
 
 #[cfg(not(target_family = "wasm"))]
-impl RobotDescription {
+impl RobotModel {
     /// Create a new typed channel, and return an owned raw channel pointer to it.
     ///
     /// # Safety
     /// We're trusting the caller that the channel will only be used with this type T.
     #[unsafe(no_mangle)]
-    pub unsafe extern "C" fn foxglove_channel_create_robot_description(
+    pub unsafe extern "C" fn foxglove_channel_create_robot_model(
         topic: FoxgloveString,
         context: *const FoxgloveContext,
         channel: *mut *const FoxgloveChannel,
@@ -7639,14 +7639,14 @@ impl RobotDescription {
         }
         unsafe {
             let result =
-                do_foxglove_channel_create::<foxglove::messages::RobotDescription>(topic, context);
+                do_foxglove_channel_create::<foxglove::messages::RobotModel>(topic, context);
             result_to_c(result, channel)
         }
     }
 }
 
-impl BorrowToNative for RobotDescription {
-    type NativeType = foxglove::messages::RobotDescription;
+impl BorrowToNative for RobotModel {
+    type NativeType = foxglove::messages::RobotModel;
 
     unsafe fn borrow_to_native(
         &self,
@@ -7661,7 +7661,7 @@ impl BorrowToNative for RobotDescription {
             )?
         };
 
-        Ok(ManuallyDrop::new(foxglove::messages::RobotDescription {
+        Ok(ManuallyDrop::new(foxglove::messages::RobotModel {
             url: ManuallyDrop::into_inner(url),
             data: ManuallyDrop::into_inner(unsafe { bytes_from_raw(self.data, self.data_len) }),
             format: ManuallyDrop::into_inner(format),
@@ -7669,34 +7669,34 @@ impl BorrowToNative for RobotDescription {
     }
 }
 
-/// Log a RobotDescription message to a channel.
+/// Log a RobotModel message to a channel.
 ///
 /// # Safety
-/// The channel must have been created for this type with foxglove_channel_create_robot_description.
+/// The channel must have been created for this type with foxglove_channel_create_robot_model.
 #[cfg(not(target_family = "wasm"))]
 #[unsafe(no_mangle)]
-pub extern "C" fn foxglove_channel_log_robot_description(
+pub extern "C" fn foxglove_channel_log_robot_model(
     channel: Option<&FoxgloveChannel>,
-    msg: Option<&RobotDescription>,
+    msg: Option<&RobotModel>,
     log_time: Option<&u64>,
     sink_id: FoxgloveSinkId,
 ) -> FoxgloveError {
     let mut arena = pin!(Arena::new());
     let arena_pin = arena.as_mut();
     // Safety: we're borrowing from the msg, but discard the borrowed message before returning
-    match unsafe { RobotDescription::borrow_option_to_native(msg, arena_pin) } {
+    match unsafe { RobotModel::borrow_option_to_native(msg, arena_pin) } {
         Ok(msg) => {
             // Safety: this casts channel back to a typed channel for type of msg, it must have been created for this type.
             log_msg_to_channel(channel, &*msg, log_time, sink_id)
         }
         Err(e) => {
-            tracing::error!("RobotDescription: {}", e);
+            tracing::error!("RobotModel: {}", e);
             e.into()
         }
     }
 }
 
-/// Get the RobotDescription schema.
+/// Get the RobotModel schema.
 ///
 /// All buffers in the returned schema are statically allocated.
 #[allow(
@@ -7704,15 +7704,14 @@ pub extern "C" fn foxglove_channel_log_robot_description(
     reason = "no preconditions and returned lifetime is static"
 )]
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn foxglove_robot_description_schema() -> FoxgloveSchema {
-    let native = foxglove::messages::RobotDescription::get_schema()
-        .expect("RobotDescription schema is Some");
-    let name: &'static str = "foxglove.RobotDescription";
+pub unsafe extern "C" fn foxglove_robot_model_schema() -> FoxgloveSchema {
+    let native = foxglove::messages::RobotModel::get_schema().expect("RobotModel schema is Some");
+    let name: &'static str = "foxglove.RobotModel";
     let encoding: &'static str = "protobuf";
     assert_eq!(name, &native.name);
     assert_eq!(encoding, &native.encoding);
     let std::borrow::Cow::Borrowed(data) = native.data else {
-        unreachable!("RobotDescription schema data is static");
+        unreachable!("RobotModel schema data is static");
     };
     FoxgloveSchema {
         name: name.into(),
@@ -7722,7 +7721,7 @@ pub unsafe extern "C" fn foxglove_robot_description_schema() -> FoxgloveSchema {
     }
 }
 
-/// Encode a RobotDescription message as protobuf to the buffer provided.
+/// Encode a RobotModel message as protobuf to the buffer provided.
 ///
 /// On success, writes the encoded length to *encoded_len.
 /// If the provided buffer has insufficient capacity, writes the required capacity to *encoded_len and
@@ -7732,8 +7731,8 @@ pub unsafe extern "C" fn foxglove_robot_description_schema() -> FoxgloveSchema {
 /// # Safety
 /// ptr must be a valid pointer to a memory region at least len bytes long.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn foxglove_robot_description_encode(
-    msg: Option<&RobotDescription>,
+pub unsafe extern "C" fn foxglove_robot_model_encode(
+    msg: Option<&RobotModel>,
     ptr: *mut u8,
     len: usize,
     encoded_len: Option<&mut usize>,
@@ -7741,7 +7740,7 @@ pub unsafe extern "C" fn foxglove_robot_description_encode(
     let mut arena = pin!(Arena::new());
     let arena_pin = arena.as_mut();
     // Safety: we're borrowing from the msg, but discard the borrowed message before returning
-    match unsafe { RobotDescription::borrow_option_to_native(msg, arena_pin) } {
+    match unsafe { RobotModel::borrow_option_to_native(msg, arena_pin) } {
         Ok(msg) => {
             if len == 0 || ptr.is_null() {
                 if let Some(encoded_len) = encoded_len {
@@ -7764,7 +7763,7 @@ pub unsafe extern "C" fn foxglove_robot_description_encode(
             FoxgloveError::Ok
         }
         Err(e) => {
-            tracing::error!("RobotDescription: {}", e);
+            tracing::error!("RobotModel: {}", e);
             FoxgloveError::EncodeError
         }
     }

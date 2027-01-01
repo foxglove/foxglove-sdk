@@ -2309,9 +2309,9 @@ typedef struct foxglove_raw_image {
 } foxglove_raw_image;
 
 /**
- * A robot description used to visualize an articulated 3D model. The description defines its own coordinate frames; the pose of each link is determined by the transform tree or by `foxglove.JointStates` messages.
+ * An articulated 3D robot model defined by a URDF, embedded in the message or referenced by URL. The URDF defines the link frames. The transform tree or `foxglove.JointStates` messages determine each link's pose.
  */
-typedef struct foxglove_robot_description {
+typedef struct foxglove_robot_model {
   /**
    * URL pointing to the robot description file. Exactly one of `url` or `data` must be non-empty. Relative resource paths in the description, such as mesh paths, are resolved against this URL.
    */
@@ -2325,7 +2325,7 @@ typedef struct foxglove_robot_description {
    * Required format for both `url` and `data`. Use `urdf` ([Unified Robot Description Format](https://wiki.ros.org/urdf/XML)) for a UTF-8 URDF. An empty value is invalid. The format is never inferred from the URL.
    */
   struct foxglove_string format;
-} foxglove_robot_description;
+} foxglove_robot_model;
 
 #if !defined(__wasm__)
 /**
@@ -5467,32 +5467,32 @@ foxglove_error foxglove_raw_image_encode(const struct foxglove_raw_image *msg,
  * # Safety
  * We're trusting the caller that the channel will only be used with this type T.
  */
-foxglove_error foxglove_channel_create_robot_description(struct foxglove_string topic,
-                                                         const struct foxglove_context *context,
-                                                         const struct foxglove_channel **channel);
+foxglove_error foxglove_channel_create_robot_model(struct foxglove_string topic,
+                                                   const struct foxglove_context *context,
+                                                   const struct foxglove_channel **channel);
 
 #if !defined(__wasm__)
 /**
- * Log a RobotDescription message to a channel.
+ * Log a RobotModel message to a channel.
  *
  * # Safety
- * The channel must have been created for this type with foxglove_channel_create_robot_description.
+ * The channel must have been created for this type with foxglove_channel_create_robot_model.
  */
-foxglove_error foxglove_channel_log_robot_description(const struct foxglove_channel *channel,
-                                                      const struct foxglove_robot_description *msg,
-                                                      const uint64_t *log_time,
-                                                      FoxgloveSinkId sink_id);
+foxglove_error foxglove_channel_log_robot_model(const struct foxglove_channel *channel,
+                                                const struct foxglove_robot_model *msg,
+                                                const uint64_t *log_time,
+                                                FoxgloveSinkId sink_id);
 #endif
 
 /**
- * Get the RobotDescription schema.
+ * Get the RobotModel schema.
  *
  * All buffers in the returned schema are statically allocated.
  */
-struct foxglove_schema foxglove_robot_description_schema(void);
+struct foxglove_schema foxglove_robot_model_schema(void);
 
 /**
- * Encode a RobotDescription message as protobuf to the buffer provided.
+ * Encode a RobotModel message as protobuf to the buffer provided.
  *
  * On success, writes the encoded length to *encoded_len.
  * If the provided buffer has insufficient capacity, writes the required capacity to *encoded_len and
@@ -5502,10 +5502,10 @@ struct foxglove_schema foxglove_robot_description_schema(void);
  * # Safety
  * ptr must be a valid pointer to a memory region at least len bytes long.
  */
-foxglove_error foxglove_robot_description_encode(const struct foxglove_robot_description *msg,
-                                                 uint8_t *ptr,
-                                                 size_t len,
-                                                 size_t *encoded_len);
+foxglove_error foxglove_robot_model_encode(const struct foxglove_robot_model *msg,
+                                           uint8_t *ptr,
+                                           size_t len,
+                                           size_t *encoded_len);
 
 /**
  * Create a new typed channel, and return an owned raw channel pointer to it.

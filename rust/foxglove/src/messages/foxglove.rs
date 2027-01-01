@@ -1336,12 +1336,12 @@ pub struct RawImage {
     #[cfg_attr(feature = "serde", serde(with = "crate::messages::serde_bytes"))]
     pub data: ::prost::bytes::Bytes,
 }
-/// A robot description used to visualize an articulated 3D model. The description defines its own coordinate frames; the pose of each link is determined by the transform tree or by `foxglove.JointStates` messages.
+/// An articulated 3D robot model defined by a URDF, embedded in the message or referenced by URL. The URDF defines the link frames. The transform tree or `foxglove.JointStates` messages determine each link's pose.
 ///
-/// <https://docs.foxglove.dev/docs/visualization/message-schemas/robot-description>
+/// <https://docs.foxglove.dev/docs/visualization/message-schemas/robot-model>
 #[cfg_attr(feature = "serde", derive(::serde::Serialize, ::serde::Deserialize))]
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
-pub struct RobotDescription {
+pub struct RobotModel {
     /// URL pointing to the robot description file. Exactly one of `url` or `data` must be non-empty. Relative resource paths in the description, such as mesh paths, are resolved against this URL.
     #[prost(string, tag = "1")]
     pub url: ::prost::alloc::string::String,

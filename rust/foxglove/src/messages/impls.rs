@@ -2440,14 +2440,14 @@ impl ProtobufField for RawImage {
     }
 }
 
-impl Encode for RobotDescription {
+impl Encode for RobotModel {
     type Error = ::prost::EncodeError;
 
     fn get_schema() -> Option<Schema> {
         Some(Schema::new(
-            "foxglove.RobotDescription",
+            "foxglove.RobotModel",
             "protobuf",
-            descriptors::ROBOT_DESCRIPTION,
+            descriptors::ROBOT_MODEL,
         ))
     }
 
@@ -2463,7 +2463,7 @@ impl Encode for RobotDescription {
 }
 
 #[doc(hidden)]
-impl Decode for RobotDescription {
+impl Decode for RobotModel {
     type Error = ::prost::DecodeError;
 
     /// Decode a message from a serialized buffer.
@@ -2473,7 +2473,7 @@ impl Decode for RobotDescription {
 }
 
 #[cfg(feature = "derive")]
-impl ProtobufField for RobotDescription {
+impl ProtobufField for RobotModel {
     fn field_type() -> ::prost_types::field_descriptor_proto::Type {
         ::prost_types::field_descriptor_proto::Type::Message
     }
@@ -2489,11 +2489,11 @@ impl ProtobufField for RobotDescription {
     }
 
     fn type_name() -> Option<String> {
-        Some(".foxglove.RobotDescription".to_string())
+        Some(".foxglove.RobotModel".to_string())
     }
 
     fn file_descriptors() -> Vec<::prost_types::FileDescriptorProto> {
-        let fds = ::prost_types::FileDescriptorSet::decode(descriptors::ROBOT_DESCRIPTION)
+        let fds = ::prost_types::FileDescriptorSet::decode(descriptors::ROBOT_MODEL)
             .expect("invalid file descriptor set");
         fds.file
     }

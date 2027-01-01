@@ -54,7 +54,7 @@ pub fn register_submodule(parent_module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<QuaternionChannel>()?;
     module.add_class::<RawAudioChannel>()?;
     module.add_class::<RawImageChannel>()?;
-    module.add_class::<RobotDescriptionChannel>()?;
+    module.add_class::<RobotModelChannel>()?;
     module.add_class::<SpherePrimitiveChannel>()?;
     module.add_class::<TextAnnotationChannel>()?;
     module.add_class::<TextPrimitiveChannel>()?;
@@ -4956,12 +4956,12 @@ impl RawImageChannel {
     }
 }
 
-/// A channel for logging :py:class:`foxglove.messages.RobotDescription` messages.
+/// A channel for logging :py:class:`foxglove.messages.RobotModel` messages.
 #[pyclass(module = "foxglove.channels")]
-struct RobotDescriptionChannel(Channel<foxglove::messages::RobotDescription>);
+struct RobotModelChannel(Channel<foxglove::messages::RobotModel>);
 
 #[pymethods]
-impl RobotDescriptionChannel {
+impl RobotModelChannel {
     /// Create a new channel.
     ///
     /// :param topic: The topic to log messages to. You should choose a unique topic name per channel.
@@ -5048,7 +5048,7 @@ impl RobotDescriptionChannel {
         self.0.close();
     }
 
-    /// Log a :py:class:`foxglove.messages.RobotDescription` message to the channel.
+    /// Log a :py:class:`foxglove.messages.RobotModel` message to the channel.
     ///
     /// :param msg: The message to log.
     /// :param log_time: The log time is the time, as nanoseconds from the unix epoch, that the
@@ -5056,7 +5056,7 @@ impl RobotDescriptionChannel {
     ///     current time is used.
     /// :param sink_id: The ID of the sink to log to. If omitted, the message is logged to all sinks.
     #[pyo3(signature = (msg, *, log_time=None, sink_id=None))]
-    fn log(&self, msg: &messages::RobotDescription, log_time: Option<u64>, sink_id: Option<u64>) {
+    fn log(&self, msg: &messages::RobotModel, log_time: Option<u64>, sink_id: Option<u64>) {
         let metadata = PartialMetadata { log_time };
         let sink_id = sink_id.and_then(NonZero::new).map(SinkId::new);
 
@@ -5065,7 +5065,7 @@ impl RobotDescriptionChannel {
 
     fn __repr__(&self) -> String {
         format!(
-            "RobotDescriptionChannel(id={}, topic='{}')",
+            "RobotModelChannel(id={}, topic='{}')",
             self.id(),
             self.topic()
         )

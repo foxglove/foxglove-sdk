@@ -57,7 +57,7 @@ If the IDL does not support optional fields (e.g. ROS) you must specify a value 
 - [Quaternion](#quaternion)
 - [RawAudio](#rawaudio)
 - [RawImage](#rawimage)
-- [RobotDescription](#robotdescription)
+- [RobotModel](#robotmodel)
 - [SceneEntity](#sceneentity)
 - [SceneEntityDeletion](#sceneentitydeletion)
 - [SceneUpdate](#sceneupdate)
@@ -3220,9 +3220,9 @@ For each `encoding` value, the `data` field contains image pixel data serialized
 </tr>
 </table>
 
-## RobotDescription
+## RobotModel
 
-A robot description used to visualize an articulated 3D model. The description defines its own coordinate frames; the pose of each link is determined by the transform tree or by `foxglove.JointStates` messages.
+An articulated 3D robot model defined by a URDF, embedded in the message or referenced by URL. The URDF defines the link frames. The transform tree or `foxglove.JointStates` messages determine each link's pose.
 
 <table>
   <tr>
